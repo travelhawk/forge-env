@@ -1,0 +1,7 @@
+{
+  "name": "envault",
+  "version": "0.1.0",
+  "description": "Lokaler Secrets-Backlog mit DPAPI-Verschlüsselung — KI kann setzen und nutzen, aber nicht lesen",
+  "bin": { "envault": "./envault.js" },
+  "license": "MIT"
+}
