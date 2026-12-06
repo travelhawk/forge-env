@@ -88,6 +88,18 @@ describe("OS keychain backend", () => {
   // Uses a throwaway service name so the user's real entries are never touched.
   const service = `forge-env-test-${randomBytes(6).toString("hex")}`;
 
+  it.runIf(process.platform === "linux")("uses a 0600 key file on Linux without Secret Service", async () => {
+    vi.stubEnv("FORGE_ENV_KEY_MODE", "");
+    vi.stubEnv("FORGE_ENV_KEYCHAIN_SERVICE", service);
+    vi.stubEnv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/forge-env-test-bus");
+    vi.stubEnv("DISPLAY", "");
+    await addOne();
+    const s = readStore();
+    expect(s.key!.mode).toBe("file");
+    expect(fs.statSync(keyFilePath(s.key!.id)).mode & 0o777).toBe(0o600);
+    expect(stderr).toMatch(/No OS keychain available/);
+  });
+
   it("stores the key in the keychain when available, else falls back to a key file", async () => {
     vi.stubEnv("FORGE_ENV_KEY_MODE", "");
     vi.stubEnv("FORGE_ENV_KEYCHAIN_SERVICE", service);

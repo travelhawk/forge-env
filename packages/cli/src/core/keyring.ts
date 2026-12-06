@@ -40,7 +40,9 @@ function loadKeyring(): Promise<KeyringModule | null> {
 async function entry(id: string) {
   const mod = await loadKeyring();
   if (!mod) throw new CliError("The OS keychain module could not be loaded on this system.");
-  return new mod.AsyncEntry(keychainService(), keychainAccount(id));
+  // Without a pin, Linux falls back to the kernel keyring, which is lost on
+  // reboot; failing here makes saveNewKey use the key file instead (FR-02).
+  return new mod.AsyncEntry(keychainService(), keychainAccount(id), { linux: { store: "secret-service" } });
 }
 
 export const keychainBackend: KeyBackend = {
