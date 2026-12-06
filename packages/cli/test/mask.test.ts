@@ -30,6 +30,20 @@ describe("output masking (FR-11)", () => {
     }
   });
 
+  it("masks a non-ASCII value in the Windows console code pages and UTF-16LE", () => {
+    const value = "Grüner-Pass-€2026";
+    const m = new StreamMasker(buildPatterns([{ name: "PW", value }]).patterns);
+    const raw = (bytes: number[]) => Buffer.from(bytes).toString("latin1");
+    const ascii = (s: string) => [...Buffer.from(s, "latin1")];
+    // ü is 0x81 in CP437/850 and 0xFC in CP1252; € is 0x80 in CP1252, "?" in the OEM pages.
+    const encoded = [
+      raw([...ascii("Gr"), 0x81, ...ascii("ner-Pass-?2026")]),
+      raw([...ascii("Gr"), 0xfc, ...ascii("ner-Pass-"), 0x80, ...ascii("2026")]),
+      Buffer.from(value, "utf16le").toString("latin1"),
+    ];
+    for (const form of encoded) expect(m.write(`a ${form} b\n`) + m.flush()).toBe("a [REDACTED:PW] b\n");
+  });
+
   it("masks a value split across chunks at every position, in bytes", () => {
     const text = `before ${SECRET} after`;
     const raw = Buffer.from(text, "utf8");

@@ -46,11 +46,36 @@ function percentEncode(bytes: Buffer, safe: string, plus: boolean): string {
   return s;
 }
 
+/**
+ * Bytes 0x80-0xFF of the code pages Windows shells use for redirected output:
+ * OEM 437 and 850 (cmd, PowerShell) and ANSI 1252.
+ */
+const CODE_PAGES = [
+  "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ",
+  "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤ðÐÊËÈıÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµþÞÚÛÙýÝ¯´­±‗¾¶§÷¸°¨·¹³²■ ",
+  new TextDecoder("windows-1252").decode(Uint8Array.from({ length: 128 }, (_, i) => 0x80 + i)),
+];
+
+/** A value in a legacy code page, as latin1; characters it lacks become "?". */
+function encodeCodePage(value: string, high: string): string {
+  let s = "";
+  for (const c of value) {
+    if (c.charCodeAt(0) < 0x80) s += c;
+    else {
+      const i = high.indexOf(c);
+      s += i < 0 ? "?" : String.fromCharCode(0x80 + i);
+    }
+  }
+  return s;
+}
+
 function variants(value: string): string[] {
   const bytes = Buffer.from(value, "utf8");
   const b64 = bytes.toString("base64");
   const hex = bytes.toString("hex");
   const out = [bytes.toString("latin1"), b64, b64.replace(/=+$/, ""), bytes.toString("base64url"), hex, hex.toUpperCase()];
+  out.push(Buffer.from(value, "utf16le").toString("latin1"));
+  if (/[^\x00-\x7f]/.test(value)) out.push(...CODE_PAGES.map((cp) => encodeCodePage(value, cp)));
   for (const safe of URL_SAFE) {
     for (const plus of [false, true]) {
       const url = percentEncode(bytes, safe, plus);

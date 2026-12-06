@@ -39,6 +39,8 @@ How:
   itself; `sync` hands values to `gh` and `vercel` through stdin only.
 - **Masking.** `run` replaces values in the child's output with
   `[REDACTED:NAME]`.
+- **No debug output.** forge-env refuses to start while `NODE_DEBUG` is set,
+  because Node's debug output can contain values.
 - **Fingerprints.** HMAC-SHA256 with a random per-store secret, first 8 hex
   characters. The secret is stored encrypted and travels with backups.
 - **Backups.** Encrypted with age using a passphrase (scrypt).
@@ -56,7 +58,8 @@ These are known and not considered vulnerabilities:
 - **Exfiltration by a child of `run`.** A program started with `run` gets the
   plaintext values as environment variables and can send them anywhere.
 - **Masking is best effort.** forge-env masks the raw value and its Base64,
-  Base64URL, hex and URL-encoded forms, and each line of a multi-line value.
+  Base64URL, hex and URL-encoded forms, its UTF-16LE form, its form in the
+  Windows code pages 437, 850 and 1252, and each line of a multi-line value.
   Partial values, other encodings and
   transformations are not detected. Values shorter than 6 characters are not
   masked; `run` names them. `--no-mask` turns masking off with a warning and is

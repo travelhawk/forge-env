@@ -314,3 +314,16 @@ describe.runIf(hasBuiltCli)("NODE_DEBUG (NFR-01)", () => {
   }, 30000);
 });
 
+describe.runIf(process.platform === "win32")("run masking in Windows shells (FR-11)", () => {
+  it("masks a value with umlauts that PowerShell and cmd print in the console code page", async () => {
+    const value = "Grüner-Pass-2026";
+    await add("PW_TEST", value, "--global");
+    const ps = await cli(["run", "--", "powershell.exe", "-NoProfile", "-Command", "Write-Output $env:PW_TEST"]);
+    const cmd = await cli(["run", "--shell", "--", "echo %PW_TEST%"]);
+    for (const r of [ps, cmd]) {
+      expect(r.code).toBe(0);
+      expect(r.stdout.trim()).toBe("[REDACTED:PW_TEST]");
+    }
+    expectNoLeak([value, "ner-Pass-2026"], ps, cmd);
+  }, 30000);
+});

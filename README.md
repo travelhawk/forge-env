@@ -137,7 +137,9 @@ forge-env run [-p project] [--env env] -- <command> [args...]
 - Missing required keys stop `run` before the start (exit 3) and are all
   listed. `--allow-missing` starts anyway.
 - stdout and stderr are masked: each value, and its Base64, Base64URL, hex and
-  URL-encoded forms (including form encoding), becomes `[REDACTED:NAME]`, also
+  URL-encoded forms (including form encoding), its UTF-16LE form and, for
+  values with non-ASCII characters, its form in the Windows console code pages
+  437, 850 and 1252, becomes `[REDACTED:NAME]`, also
   when split across writes. Multi-line values are also masked with CRLF line
   endings and line by line. stdin stays connected, so prompts work.
 - Values shorter than 6 characters are not masked; `run` names those keys.
