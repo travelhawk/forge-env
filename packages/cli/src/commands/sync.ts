@@ -3,6 +3,7 @@ import { runChild } from "../core/child.js";
 import { CliError } from "../core/errors.js";
 import { EXIT_ERROR } from "../core/exitcodes.js";
 import { buildPatterns } from "../core/mask.js";
+import type { Patterns } from "../core/mask.js";
 import { assertEnvName } from "../core/names.js";
 import { out, warn } from "../core/output.js";
 import { PROJECT_FILE } from "../core/projectfile.js";
@@ -29,7 +30,7 @@ interface Destination {
 const VERCEL_ENVS = ["development", "preview", "production"];
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
-async function sendOne(tool: string, args: string[], value: string, patterns: ReturnType<typeof buildPatterns>["patterns"]) {
+async function sendOne(tool: string, args: string[], value: string, patterns: Patterns): Promise<number> {
   const { child, exit } = runChild({ command: tool, args, env: process.env, shell: false, patterns, stdin: "pipe" });
   // A tool that exits without reading stdin must not crash forge-env.
   child.stdin?.on("error", () => {});

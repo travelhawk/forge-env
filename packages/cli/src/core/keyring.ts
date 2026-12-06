@@ -108,3 +108,8 @@ export function requestedKeyMode(): KeyMode | "auto" {
   if (v === "file" || v === "keychain") return v;
   throw new CliError(`FORGE_ENV_KEY_MODE must be "file" or "keychain", not "${v}".`);
 }
+
+/** Whether the native keychain module loads here. Does not touch any keychain entry. */
+export async function keychainModuleAvailable(): Promise<boolean> {
+  return (await loadKeyring()) !== null;
+}
