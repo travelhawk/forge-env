@@ -1,0 +1,47 @@
+import { createRequire } from "node:module";
+import { Command, CommanderError } from "commander";
+import * as add from "./commands/add.js";
+import * as importCmd from "./commands/import.js";
+import * as ls from "./commands/ls.js";
+import * as mv from "./commands/mv.js";
+import * as rm from "./commands/rm.js";
+import { CliError } from "./core/errors.js";
+import { EXIT_ERROR, EXIT_OK } from "./core/exitcodes.js";
+import { warn } from "./core/output.js";
+
+// Each command module exports register(program). Add new commands here.
+const commands: Array<{ register(program: Command): void }> = [add, importCmd, ls, rm, mv];
+
+// Resolves to packages/cli/package.json from both src/ and dist/.
+const { version } = createRequire(import.meta.url)("../package.json") as { version: string };
+
+export function createProgram(): Command {
+  const program = new Command();
+  program
+    .name("forge-env")
+    .description("Secrets for AI-assisted development. forge-env never prints a secret value.")
+    .version(version)
+    .exitOverride()
+    .configureOutput({
+      writeOut: (s) => process.stdout.write(s),
+      writeErr: (s) => process.stderr.write(s),
+    });
+  for (const c of commands) c.register(program);
+  return program;
+}
+
+/** Runs the CLI and returns the exit code. Never prints a stack trace. */
+export async function main(argv: string[]): Promise<number> {
+  try {
+    await createProgram().parseAsync(argv);
+    return typeof process.exitCode === "number" ? process.exitCode : EXIT_OK;
+  } catch (e) {
+    if (e instanceof CliError) {
+      warn(`Error: ${e.message}`);
+      return e.exitCode;
+    }
+    if (e instanceof CommanderError) return e.exitCode === 0 ? EXIT_OK : EXIT_ERROR;
+    warn(`Error: ${e instanceof Error ? e.message : "unexpected failure"}`);
+    return EXIT_ERROR;
+  }
+}
