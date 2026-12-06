@@ -149,12 +149,13 @@ forge-env run [-p project] [--env env] -- <command> [args...]
 ## Sync
 
 ```sh
-forge-env sync gh [--repo owner/repo] [--env env] [--dry-run]
-forge-env sync vercel [--env env] [--dry-run]
+forge-env sync gh [--repo owner/repo] [--env env] [--include-global] [--dry-run]
+forge-env sync vercel [--env env] [--include-global] [--dry-run]
 ```
 
-Sends every value in effect for the project (global values included) using
-`gh secret set` or `vercel env add`. Values go only through stdin, never as
+Sends the project's values in effect using
+`gh secret set` or `vercel env add`. Global keys are sent only when the project lists them in
+`required` or `map`; `--include-global` sends all of them. Values go only through stdin, never as
 arguments. Before sending, forge-env shows the target and the key names. One
 failed key does not stop the rest; failures are reported at the end. The
 Vercel environment is the forge-env environment. Run with `--dry-run` first.

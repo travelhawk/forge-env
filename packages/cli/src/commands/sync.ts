@@ -9,7 +9,7 @@ import { out, warn } from "../core/output.js";
 import { PROJECT_FILE } from "../core/projectfile.js";
 import { DEFAULT_ENV, missingKeys, resolveEntries } from "../core/resolve.js";
 import { projectContext } from "../core/scope.js";
-import { readStore } from "../core/store.js";
+import { GLOBAL_SCOPE, readStore } from "../core/store.js";
 import { openVault } from "../core/vault.js";
 import { findExecutable } from "../core/which.js";
 
@@ -17,6 +17,7 @@ interface SyncOptions {
   project?: string;
   env?: string;
   dryRun?: boolean;
+  includeGlobal?: boolean;
 }
 
 interface Destination {
@@ -47,7 +48,14 @@ async function sync(dest: Destination, opts: SyncOptions, env: string): Promise<
   }
   const store = readStore();
   const resolved = resolveEntries(store.entries, { project: ctx.project, env, map: ctx.file?.data.map });
-  const items = [...resolved.values()].sort((a, b) => a.name.localeCompare(b.name));
+  // Global keys are personal by default. They are sent only when the project
+  // lists them (required or map) or with --include-global.
+  const wanted = new Set([...(ctx.file?.data.required ?? []), ...Object.keys(ctx.file?.data.map ?? {})]);
+  const all = [...resolved.values()];
+  const items = all
+    .filter((i) => opts.includeGlobal === true || i.entry.scope !== GLOBAL_SCOPE || wanted.has(i.name))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const skipped = all.length - items.length;
   if (items.length === 0) {
     throw new CliError(`No values in effect for project ${ctx.project}, env ${env}. Nothing to sync.`);
   }
@@ -56,6 +64,9 @@ async function sync(dest: Destination, opts: SyncOptions, env: string): Promise<
   out(`Target:  ${dest.target}`);
   out(`Source:  project ${ctx.project}, env ${env}`);
   out(`Keys (${items.length}): ${items.map((i) => i.name).join(", ")}`);
+  if (skipped > 0) {
+    out(`Skipped ${skipped} global ${skipped === 1 ? "key" : "keys"} not listed in required or map. Use --include-global to send them.`);
+  }
   if (missing.length > 0) warn(`Missing required keys, not synced: ${missing.join(", ")}.`);
   if (opts.dryRun) {
     out("Dry run: nothing was sent.");
@@ -119,6 +130,7 @@ export function register(program: Command): void {
     .option("-p, --project <name>", "project (default: project of .forge-env.json)")
     .option("--env <env>", `forge-env environment to read (default: ${DEFAULT_ENV})`)
     .option("--dry-run", "only show target and key names")
+    .option("--include-global", "also send global keys the project does not list in required or map")
     .action(async (opts: SyncOptions & { repo?: string }) => {
       if (opts.repo !== undefined && !REPO.test(opts.repo)) {
         throw new CliError(`Invalid --repo "${opts.repo}". Use owner/repo.`);
@@ -143,6 +155,7 @@ export function register(program: Command): void {
     .option("--env <env>", `environment, used for forge-env and Vercel (default: ${DEFAULT_ENV})`)
     .option("-p, --project <name>", "project (default: project of .forge-env.json)")
     .option("--dry-run", "only show target and key names")
+    .option("--include-global", "also send global keys the project does not list in required or map")
     .action(async (opts: SyncOptions) => {
       const env = opts.env === undefined ? DEFAULT_ENV : assertEnvName(opts.env);
       await sync(

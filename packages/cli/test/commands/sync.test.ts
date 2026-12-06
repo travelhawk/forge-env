@@ -91,6 +91,19 @@ describe("sync gh (FR-12)", () => {
     expect(sent(calls[1], VALUES.global)).toBe(true);
   });
 
+  it("skips global keys the project does not list, unless --include-global", async () => {
+    await add("PERSONAL_TOKEN", "personal-token-9999", "--global");
+    const r = await cli(["sync", "gh", "--repo", "acme/shop"]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toMatch(/Skipped 1 global key/);
+    expect(tools.calls().map((c) => c.args[2])).toEqual(["API_KEY", "DATABASE_URL", "TLS_KEY"]);
+
+    const all = await cli(["sync", "gh", "--repo", "acme/shop", "--include-global"]);
+    expect(all.code).toBe(0);
+    expect(tools.calls().map((c) => c.args[2])).toContain("PERSONAL_TOKEN");
+    expectNoLeak(["personal-token-9999"], ...outputs);
+  });
+
   it("continues after a failing key and reports it at the end with exit 1", async () => {
     vi.stubEnv("FAKE_TOOL_FAIL", "DATABASE_URL");
     const r = await cli(["sync", "gh", "--repo", "acme/shop"]);
