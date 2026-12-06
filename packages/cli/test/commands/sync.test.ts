@@ -1,0 +1,151 @@
+import fs from "node:fs";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { expectNoLeak, runCli, useTempHome, writeProject } from "../helpers.js";
+import type { CliResult, TempHome } from "../helpers.js";
+import { fakeTools } from "../tools.js";
+import type { ToolCall } from "../tools.js";
+
+const io = vi.hoisted(() => ({ stdin: "" }));
+vi.mock("../../src/core/input.js", () => ({
+  readStdin: async () => io.stdin,
+  readHidden: async () => "",
+}));
+
+const VALUES = {
+  global: "glob-db-url-1234",
+  prod: "prod-db-url-5678",
+  api: "api/key+with?odd&chars",
+  multi: "-----BEGIN KEY-----\nline'2\"$HOME\n-----END KEY-----",
+};
+
+let t: TempHome;
+let repo: string;
+let tools: ReturnType<typeof fakeTools>;
+const outputs: CliResult[] = [];
+
+async function cli(args: string[], cwd = repo) {
+  const r = await runCli(args, { cwd });
+  outputs.push(r);
+  return r;
+}
+
+async function add(name: string, value: string, ...args: string[]) {
+  io.stdin = value;
+  expect((await cli(["add", name, "--stdin", ...args])).code).toBe(0);
+}
+
+/** Compares without letting a failing assertion print the value. */
+function sent(call: ToolCall | undefined, value: string): boolean {
+  return call !== undefined && call.stdin === value;
+}
+
+function byName(calls: ToolCall[], name: string): ToolCall | undefined {
+  return calls.find((c) => c.args.includes(name));
+}
+
+beforeEach(async () => {
+  t = useTempHome();
+  outputs.length = 0;
+  repo = path.join(t.root, "repo");
+  writeProject(repo, { project: "shop", required: ["DATABASE_URL", "API_KEY"] });
+  await add("DATABASE_URL", VALUES.global, "--global");
+  await add("DATABASE_URL", VALUES.prod, "-p", "shop", "--env", "production");
+  await add("API_KEY", VALUES.api);
+  await add("TLS_KEY", VALUES.multi);
+  tools = fakeTools(t.root);
+});
+afterEach(() => {
+  expectNoLeak(Object.values(VALUES), ...outputs);
+  t.cleanup();
+});
+
+describe("sync gh (FR-12)", () => {
+  it("sets one secret per key with the value only on stdin, after listing target and names", async () => {
+    const r = await cli(["sync", "gh", "--repo", "acme/shop", "--env", "production"]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toMatch(/GitHub.*acme\/shop/);
+    expect(r.stdout).toMatch(/project shop, env production/);
+    expect(r.stdout).toMatch(/API_KEY, DATABASE_URL, TLS_KEY/);
+    expect(r.stdout.indexOf("API_KEY")).toBeLessThan(r.stdout.indexOf("gh: ok"));
+
+    const calls = tools.calls();
+    expect(calls.map((c) => c.args)).toEqual([
+      ["secret", "set", "API_KEY", "--repo", "acme/shop"],
+      ["secret", "set", "DATABASE_URL", "--repo", "acme/shop"],
+      ["secret", "set", "TLS_KEY", "--repo", "acme/shop"],
+    ]);
+    for (const c of calls) expect(c.args.join(" ")).not.toContain("db-url");
+    expect(sent(byName(calls, "DATABASE_URL"), VALUES.prod)).toBe(true);
+    expect(sent(byName(calls, "API_KEY"), VALUES.api)).toBe(true);
+    expect(sent(byName(calls, "TLS_KEY"), VALUES.multi)).toBe(true);
+  });
+
+  it("defaults to env development and the repo of the current directory", async () => {
+    const r = await cli(["sync", "gh"]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toMatch(/env development/);
+    const calls = tools.calls();
+    expect(calls[1]?.args).toEqual(["secret", "set", "DATABASE_URL"]);
+    expect(sent(calls[1], VALUES.global)).toBe(true);
+  });
+
+  it("continues after a failing key and reports it at the end with exit 1", async () => {
+    vi.stubEnv("FAKE_TOOL_FAIL", "DATABASE_URL");
+    const r = await cli(["sync", "gh", "--repo", "acme/shop"]);
+    expect(r.code).toBe(1);
+    expect(tools.calls().map((c) => c.args[2])).toEqual(["API_KEY", "DATABASE_URL", "TLS_KEY"]);
+    expect(r.stderr).toMatch(/Failed \(1 of 3\): DATABASE_URL/);
+  });
+
+  it("--dry-run lists target and names but sends nothing", async () => {
+    const r = await cli(["sync", "gh", "--repo", "acme/shop", "--dry-run"]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toMatch(/API_KEY, DATABASE_URL, TLS_KEY/);
+    expect(r.stdout).toMatch(/Dry run/);
+    expect(tools.calls()).toEqual([]);
+  });
+
+  it("rejects an invalid --repo and a missing project", async () => {
+    expect((await cli(["sync", "gh", "--repo", "--evil"])).code).toBe(1);
+    const outside = await cli(["sync", "gh"], t.root);
+    expect(outside.code).toBe(1);
+    expect(outside.stderr).toMatch(/project/i);
+    expect(tools.calls()).toEqual([]);
+  });
+
+  it("says how to fix a missing gh before sending anything", async () => {
+    const empty = path.join(t.root, "empty-bin");
+    fs.mkdirSync(empty);
+    vi.stubEnv("PATH", empty);
+    const r = await cli(["sync", "gh"]);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toMatch(/gh.*not found/);
+  });
+});
+
+describe("sync vercel (FR-12)", () => {
+  it("requires an explicit Vercel environment", async () => {
+    const none = await cli(["sync", "vercel"]);
+    expect(none.code).toBe(1);
+    expect(none.stderr).toMatch(/--env/);
+    const bad = await cli(["sync", "vercel", "--env", "staging"]);
+    expect(bad.code).toBe(1);
+    expect(bad.stderr).toMatch(/development, preview or production/);
+    expect(tools.calls()).toEqual([]);
+  });
+
+  it("adds each key to the matching Vercel environment with the value on stdin", async () => {
+    const r = await cli(["sync", "vercel", "--env", "production"]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toMatch(/Vercel.*production/);
+    const calls = tools.calls();
+    expect(calls.map((c) => c.args)).toEqual([
+      ["env", "add", "API_KEY", "production", "--force"],
+      ["env", "add", "DATABASE_URL", "production", "--force"],
+      ["env", "add", "TLS_KEY", "production", "--force"],
+    ]);
+    expect(sent(byName(calls, "DATABASE_URL"), VALUES.prod)).toBe(true);
+    expect(sent(byName(calls, "TLS_KEY"), VALUES.multi)).toBe(true);
+  });
+});

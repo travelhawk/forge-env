@@ -10,12 +10,13 @@ import * as mv from "./commands/mv.js";
 import * as rm from "./commands/rm.js";
 import * as run from "./commands/run.js";
 import * as status from "./commands/status.js";
+import * as sync from "./commands/sync.js";
 import { CliError } from "./core/errors.js";
 import { EXIT_ERROR, EXIT_OK } from "./core/exitcodes.js";
 import { warn } from "./core/output.js";
 
 // Each command module exports register(program). Add new commands here.
-const commands: Array<{ register(program: Command): void }> = [add, importCmd, ls, rm, mv, run, init, check, map, status];
+const commands: Array<{ register(program: Command): void }> = [add, importCmd, ls, rm, mv, run, init, check, map, status, sync];
 
 // Resolves to packages/cli/package.json from both src/ and dist/.
 const { version } = createRequire(import.meta.url)("../package.json") as { version: string };
