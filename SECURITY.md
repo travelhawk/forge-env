@@ -71,6 +71,11 @@ These are known and not considered vulnerabilities:
   before forge-env clears it. On Windows, forge-env removes the value from the
   clipboard history and warns if that fails. Use `--prompt` or `--stdin` to
   avoid the clipboard.
+- **Programs in the project folder (Windows).** `run` and `sync` start
+  programs only from PATH, never from the current directory, and set
+  `NoDefaultCurrentDirectoryInExePath=1` for the child. A child that names a
+  program by an explicit relative path (`.\build.bat`) still runs it. A
+  repository you do not trust can also change what its own scripts do.
 - **Key-file mode.** In key-file mode, anyone who can read your files can read
   the key. Protect the store directory like an SSH key.
 - **Sync targets.** After `sync`, the values are subject to the security of

@@ -79,12 +79,17 @@ async function sync(dest: Destination, opts: SyncOptions, env: string): Promise<
     out("Dry run: nothing was sent.");
     return;
   }
-  if (personal.length > 0 && opts.yes !== true) {
-    const what = `${personal.length} ${personal.length === 1 ? "key comes" : "keys come"} from your global store or a map entry`;
+  // Always ask: a cloned repo's project file can name another of your
+  // projects, and the target is the repository of the current directory.
+  if (opts.yes !== true) {
+    const what =
+      personal.length > 0
+        ? `${personal.length} of these ${personal.length === 1 ? "keys comes" : "keys come"} from your global store or a map entry`
+        : `This sends ${items.length} ${items.length === 1 ? "key" : "keys"} of project ${ctx.project}`;
     if (!process.stdin.isTTY) {
-      throw new CliError(`${what}. Check the list above, then run again with --yes. Nothing was sent.`);
+      throw new CliError(`${what}. Check target and keys above, then run again with --yes. Nothing was sent.`);
     }
-    const answer = await readLine(`${what}. Send them? [y/N] `);
+    const answer = await readLine(`${what}. Send to ${dest.target}? [y/N] `);
     if (!/^y(es)?$/i.test(answer.trim())) throw new CliError("Cancelled. Nothing was sent.");
   }
   if (findExecutable(dest.tool) === null) {
@@ -146,7 +151,7 @@ export function register(program: Command): void {
     .option("--env <env>", `forge-env environment to read (default: ${DEFAULT_ENV})`)
     .option("--dry-run", "only show target and key names")
     .option("--include-global", "also send global keys the project does not list in required or map")
-    .option("--yes", "send keys from the global store or a map entry without asking")
+    .option("--yes", "send without asking (after checking target and keys)")
     .action(async (opts: SyncOptions & { repo?: string }) => {
       if (opts.repo !== undefined && !REPO.test(opts.repo)) {
         throw new CliError(`Invalid --repo "${opts.repo}". Use owner/repo.`);
@@ -172,7 +177,7 @@ export function register(program: Command): void {
     .option("-p, --project <name>", "project (default: project of .forge-env.json)")
     .option("--dry-run", "only show target and key names")
     .option("--include-global", "also send global keys the project does not list in required or map")
-    .option("--yes", "send keys from the global store or a map entry without asking")
+    .option("--yes", "send without asking (after checking target and keys)")
     .action(async (opts: SyncOptions) => {
       const env = opts.env === undefined ? DEFAULT_ENV : assertEnvName(opts.env);
       await sync(

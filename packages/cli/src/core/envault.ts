@@ -5,6 +5,7 @@ import path from "node:path";
 import { CliError } from "./errors.js";
 import { warn } from "./output.js";
 import { readStore, updateStore } from "./store.js";
+import { powershellPath } from "./which.js";
 
 /** One entry of the old envault store (format version 1). */
 export interface LegacySecret {
@@ -77,7 +78,7 @@ const UNPROTECT_SCRIPT = [
  */
 export function dpapiDecrypt(ciphers: string[]): Array<string | null> {
   if (ciphers.length === 0) return [];
-  const r = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", UNPROTECT_SCRIPT], {
+  const r = spawnSync(powershellPath(), ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", UNPROTECT_SCRIPT], {
     input: ciphers.map((c) => (BASE64.test(c) ? c : "")).join("\n"),
     encoding: "utf8",
     windowsHide: true,

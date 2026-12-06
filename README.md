@@ -149,15 +149,15 @@ forge-env run [-p project] [--env env] -- <command> [args...]
 ## Sync
 
 ```sh
-forge-env sync gh [--repo owner/repo] [--env env] [--include-global] [--dry-run]
-forge-env sync vercel [--env env] [--include-global] [--dry-run]
+forge-env sync gh [--repo owner/repo] [--env env] [--include-global] [--dry-run] [--yes]
+forge-env sync vercel [--env env] [--include-global] [--dry-run] [--yes]
 ```
 
 Sends the project's values in effect using
 `gh secret set` or `vercel env add`. Global keys are sent only when the project lists them in
 `required` or `map`; `--include-global` sends all of them. The key list names the source of
-global and mapped keys; sending them asks for confirmation (`--yes` without a
-terminal). Values go only through stdin, never as
+global and mapped keys. Sending always asks for confirmation (`--yes` without a
+terminal), because a cloned repository's project file can name any of your projects. Values go only through stdin, never as
 arguments. Before sending, forge-env shows the target and the key names. One
 failed key does not stop the rest; failures are reported at the end. The
 Vercel environment is the forge-env environment. Run with `--dry-run` first.
