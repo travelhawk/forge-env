@@ -55,7 +55,8 @@ export function register(program: Command): void {
       const secrets: Array<{ name: string; value: string }> = [];
       if (resolved.size > 0) {
         const vault = await openVault(store, { allowCreate: false });
-        const items = [...resolved.values()];
+        // Mapped names first: a shared value is labelled with the name the program reads.
+        const items = [...resolved.values()].sort((a, b) => Number(a.name === a.storeName) - Number(b.name === b.storeName));
         const values = await Promise.all(items.map((r) => vault.decrypt(r.entry.cipher)));
         items.forEach((r, i) => secrets.push({ name: r.name, value: values[i] as string }));
       }

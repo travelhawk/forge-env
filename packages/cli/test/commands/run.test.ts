@@ -25,6 +25,8 @@ const VALUES = {
   prod: "prod-db-url-5678",
   api: "api/key+with?odd&chars",
   short: "abc",
+  pem: "-----BEGIN TEST KEY-----\nAAAAsecretline1AAAA\nBBBBsecretline2BBBB\n-----END TEST KEY-----",
+  pass: "s3cr3t/p@ss!word (x)",
 };
 
 let t: TempHome;
@@ -150,6 +152,43 @@ describe("run masking (FR-11)", () => {
     for (const form of [Buffer.from(VALUES.api).toString("base64"), Buffer.from(VALUES.api).toString("hex"), encodeURIComponent(VALUES.api)]) {
       expect(r.stdout).not.toContain(form);
     }
+  });
+
+  it("masks a value written in two parts with a long pause between them", async () => {
+    const script = "const v=process.env.API_KEY;process.stdout.write('x='+v.slice(0,12));setTimeout(()=>process.stdout.write(v.slice(12)+'\\n'),600)";
+    const r = await cli(["run", "--", NODE, "-e", script]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toBe("x=[REDACTED:API_KEY]\n");
+  });
+
+  it("masks a multi-line value written with CRLF line endings", async () => {
+    await add("PEM_KEY", VALUES.pem);
+    const script = "process.stdout.write('k='+process.env.PEM_KEY.replace(/\\n/g,'\\r\\n')+'\\r\\n')";
+    const r = await cli(["run", "--", NODE, "-e", script]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toBe("k=[REDACTED:PEM_KEY]\r\n");
+    expect(r.stdout).not.toContain("secretline");
+  });
+
+  it("masks form-encoded and RFC 3986 URL encodings", async () => {
+    await add("DB_PASS", VALUES.pass);
+    const strict = "encodeURIComponent(v).replace(/[!'()*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase())";
+    const script = [
+      "const v=process.env.DB_PASS",
+      "console.log('form='+new URLSearchParams({p:v}))",
+      `console.log('quote='+${strict}.replace(/%2F/g,'/'))`,
+      `console.log('plus='+${strict}.replace(/%20/g,'+'))`,
+    ].join(";");
+    const r = await cli(["run", "--", NODE, "-e", script]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toBe("form=p=[REDACTED:DB_PASS]\nquote=[REDACTED:DB_PASS]\nplus=[REDACTED:DB_PASS]\n");
+  });
+
+  it("labels a mapped key with the name the program reads", async () => {
+    writeProject(repo, { project: "shop", required: [], map: { SHOP_TOKEN: "API_KEY" } });
+    const r = await cli(["run", "--", NODE, "-e", "console.log(process.env.SHOP_TOKEN)"]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toBe("[REDACTED:SHOP_TOKEN]\n");
   });
 
   it("names values too short to mask", async () => {
