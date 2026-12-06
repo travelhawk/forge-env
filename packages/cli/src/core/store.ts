@@ -44,6 +44,8 @@ export interface Store {
   /** The fingerprint secret, age-encrypted to the store key. */
   fpSecret: string | null;
   entries: Entry[];
+  /** One-time imports from other tools (FR-14). */
+  migrations?: { envault?: { hintShownAt?: string; completedAt?: string } };
 }
 
 export function emptyStore(): Store {

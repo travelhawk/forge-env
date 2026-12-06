@@ -8,18 +8,20 @@ import * as importCmd from "./commands/import.js";
 import * as init from "./commands/init.js";
 import * as ls from "./commands/ls.js";
 import * as map from "./commands/map.js";
+import * as migrate from "./commands/migrate.js";
 import * as mv from "./commands/mv.js";
 import * as rm from "./commands/rm.js";
 import * as run from "./commands/run.js";
 import * as restore from "./commands/restore.js";
 import * as status from "./commands/status.js";
 import * as sync from "./commands/sync.js";
+import { hintMigration } from "./core/envault.js";
 import { CliError } from "./core/errors.js";
 import { EXIT_ERROR, EXIT_OK } from "./core/exitcodes.js";
 import { warn } from "./core/output.js";
 
 // Each command module exports register(program). Add new commands here.
-const commands: Array<{ register(program: Command): void }> = [add, importCmd, ls, rm, mv, run, init, check, map, status, sync, backup, restore, doctor];
+const commands: Array<{ register(program: Command): void }> = [add, importCmd, ls, rm, mv, run, init, check, map, status, sync, backup, restore, doctor, migrate];
 
 // Resolves to packages/cli/package.json from both src/ and dist/.
 const { version } = createRequire(import.meta.url)("../package.json") as { version: string };
@@ -37,6 +39,9 @@ export function createProgram(): Command {
       writeOut: (s) => process.stdout.write(s),
       writeErr: (s) => process.stderr.write(s),
     });
+  program.hook("preAction", async (_program, action) => {
+    if (action.name() !== "migrate") await hintMigration();
+  });
   for (const c of commands) c.register(program);
   return program;
 }

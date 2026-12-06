@@ -14,6 +14,8 @@ export function useTempHome(): TempHome {
   const home = path.join(root, "home");
   vi.stubEnv("FORGE_ENV_HOME", home);
   vi.stubEnv("FORGE_ENV_KEY_MODE", "file");
+  // Keeps the migration hint away from a real ~/.envault.
+  vi.stubEnv("ENVAULT_STORE", path.join(root, "no-envault", "store.json"));
   return {
     root,
     home,

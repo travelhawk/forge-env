@@ -9,6 +9,10 @@ export function isKeyName(name: string): boolean {
   return KEY_NAME.test(name);
 }
 
+export function isProjectName(project: string): boolean {
+  return PROJECT_NAME.test(project) && project !== GLOBAL_SCOPE;
+}
+
 export function assertKeyName(name: string): string {
   if (!isKeyName(name)) {
     throw new CliError(`Invalid name "${name}". Use letters, digits and _, not starting with a digit.`);
@@ -24,7 +28,7 @@ export function assertEnvName(env: string): string {
 }
 
 export function assertProjectName(project: string): string {
-  if (!PROJECT_NAME.test(project) || project === GLOBAL_SCOPE) {
+  if (!isProjectName(project)) {
     throw new CliError(
       `Invalid project name "${project}". Use letters, digits, ., - and _; "${GLOBAL_SCOPE}" is reserved.`,
     );
