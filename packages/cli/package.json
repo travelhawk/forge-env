@@ -2,13 +2,39 @@
   "name": "forge-env",
   "version": "0.1.0",
   "description": "Secrets for AI-assisted development: store, use and sync secrets without ever printing them.",
+  "keywords": [
+    "secrets",
+    "env",
+    "dotenv",
+    "environment-variables",
+    "age",
+    "encryption",
+    "keychain",
+    "cli",
+    "ai",
+    "agents",
+    "claude-code",
+    "masking"
+  ],
+  "homepage": "https://github.com/travelhawk/envault#readme",
+  "bugs": {
+    "url": "https://github.com/travelhawk/envault/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/travelhawk/envault.git",
+    "directory": "packages/cli"
+  },
   "license": "MIT",
+  "author": "travelhawk",
   "type": "module",
   "bin": {
     "forge-env": "dist/index.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=20"
@@ -16,7 +42,8 @@
   "scripts": {
     "build": "tsup",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "prepack": "node -e \"for (const f of ['README.md', 'LICENSE']) require('fs').copyFileSync('../../' + f, f)\""
   },
   "dependencies": {
     "age-encryption": "^0.3.1",
