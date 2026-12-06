@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { findExecutable, powershellPath, resolveForSpawn } from "../src/core/which.js";
+import { findExecutable, powershellPath, resolveForSpawn, safeChildEnv } from "../src/core/which.js";
 
 const dirs: string[] = [];
 function tmp(): string {
@@ -45,6 +45,15 @@ describe("findExecutable / resolveForSpawn", () => {
     } finally {
       process.chdir(prev);
     }
+  });
+
+  it.runIf(process.platform === "win32")("accepts quoted PATH entries, skips scripts with an interpreter, sets the child env", () => {
+    const bin = tmp();
+    fs.writeFileSync(path.join(bin, "fe-q.cmd"), "");
+    fs.writeFileSync(path.join(bin, "fe-script.js"), "#!/usr/bin/env node");
+    expect(findExecutable("fe-q", { PATH: `"${bin}"`, PATHEXT: ".CMD" })).not.toBeNull();
+    expect(resolveForSpawn("fe-script", { PATH: bin, PATHEXT: ".JS;.CMD" })).toBeNull();
+    expect(safeChildEnv({ A: "1" })).toEqual({ A: "1", NoDefaultCurrentDirectoryInExePath: "1" });
   });
 
   it("points PowerShell at System32", () => {

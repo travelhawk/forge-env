@@ -149,8 +149,8 @@ forge-env run [-p project] [--env env] -- <command> [args...]
 ## Sync
 
 ```sh
-forge-env sync gh [--repo owner/repo] [--env env] [--include-global] [--dry-run]
-forge-env sync vercel [--env env] [--include-global] [--dry-run]
+forge-env sync gh [--repo owner/repo] [--env env] [--include-global] [--dry-run] [--yes]
+forge-env sync vercel [--env env] [--include-global] [--dry-run] [--yes]
 ```
 
 Sends the project's values in effect using

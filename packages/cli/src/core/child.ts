@@ -6,7 +6,7 @@ import spawn from "cross-spawn";
 import { CliError } from "./errors.js";
 import { EXIT_ERROR } from "./exitcodes.js";
 import { maskTransform } from "./mask.js";
-import { resolveForSpawn } from "./which.js";
+import { resolveForSpawn, safeChildEnv } from "./which.js";
 import type { Patterns } from "./mask.js";
 
 export interface ChildOptions {
@@ -30,13 +30,14 @@ const FORWARDED: NodeJS.Signals[] = ["SIGTERM", "SIGHUP"];
  */
 export function runChild(opts: ChildOptions): { child: ChildProcess; exit: Promise<number> } {
   const masked = opts.patterns !== null;
-  // A shell resolves the command itself; the user asked for that with --shell.
-  const command = opts.shell ? opts.command : resolveForSpawn(opts.command, opts.env);
-  if (command === null) throw new CliError(`Cannot start "${opts.command}" (ENOENT).`, EXIT_ERROR);
+  // Never a program from the current directory (Windows looks there first).
+  const env = safeChildEnv(opts.env);
+  const command = opts.shell ? opts.command : resolveForSpawn(opts.command, env);
+  if (command === null) throw new CliError(`Cannot start "${opts.command}": not found on PATH.`, EXIT_ERROR);
   let child: ChildProcess;
   try {
     child = spawn(command, opts.args, {
-      env: opts.env,
+      env,
       shell: opts.shell,
       stdio: [opts.stdin ?? "inherit", masked ? "pipe" : "inherit", masked ? "pipe" : "inherit"],
     });

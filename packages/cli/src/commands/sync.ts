@@ -84,7 +84,7 @@ async function sync(dest: Destination, opts: SyncOptions, env: string): Promise<
   if (opts.yes !== true) {
     const what =
       personal.length > 0
-        ? `${personal.length} of these ${personal.length === 1 ? "key comes" : "keys come"} from your global store or a map entry`
+        ? `${personal.length} of these ${personal.length === 1 ? "keys comes" : "keys come"} from your global store or a map entry`
         : `This sends ${items.length} ${items.length === 1 ? "key" : "keys"} of project ${ctx.project}`;
     if (!process.stdin.isTTY) {
       throw new CliError(`${what}. Check target and keys above, then run again with --yes. Nothing was sent.`);
