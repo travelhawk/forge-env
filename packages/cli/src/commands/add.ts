@@ -44,7 +44,9 @@ export function register(program: Command): void {
       value = readAndClearClipboard();
       source = "clipboard (cleared)";
       if (value.trim() === "") {
-        throw new CliError(`The clipboard is empty. Copy the value, then run "forge-env add ${name}" again.`);
+        throw new CliError(
+          `The clipboard is empty. Copy the value, then run "forge-env add ${name}" again, or use --stdin or --prompt.`,
+        );
       }
     }
     value = value.trim();

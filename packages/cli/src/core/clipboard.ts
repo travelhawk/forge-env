@@ -76,7 +76,7 @@ function readWindows(deps: ClipboardDeps): string {
     { capture: true },
   );
   if (r.error) throw new ClipboardUnavailableError("Cannot start PowerShell to read the clipboard.");
-  if (r.status !== 0) throw new CliError("Reading or clearing the clipboard failed. Nothing was stored.");
+  if (r.status !== 0) throw new ClipboardUnavailableError("Reading or clearing the clipboard failed. Nothing was stored.");
   const [b64 = "", history] = r.stdout.trim().split(/\r?\n/);
   if (b64 === "") return "";
   if (history !== "HIST:deleted" && history !== "HIST:notfound" && history !== "HIST:off") {

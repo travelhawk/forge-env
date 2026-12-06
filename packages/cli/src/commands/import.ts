@@ -43,7 +43,9 @@ export function register(program: Command): void {
     if (opts.clip) {
       text = readAndClearClipboard();
       if (text.trim() === "") {
-        throw new CliError('The clipboard is empty. Copy the KEY=VALUE lines, then run "forge-env import --clip".');
+        throw new CliError(
+          'The clipboard is empty. Copy the KEY=VALUE lines, then run "forge-env import --clip" again, or use "forge-env import <file>".',
+        );
       }
     } else {
       text = readFileText(file as string);

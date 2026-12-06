@@ -34,7 +34,7 @@ describe("clipboard: Windows", () => {
   it("returns empty for an empty clipboard and fails clearly when PowerShell fails", () => {
     expect(readAndClearClipboard({ platform: "win32", env: {}, run: fakeRunner({ "powershell.exe": ok("") }).run })).toBe("");
     const failing = fakeRunner({ "powershell.exe": { status: 1, stdout: "" } }).run;
-    expect(() => readAndClearClipboard({ platform: "win32", env: {}, run: failing })).toThrow(/Nothing was stored/);
+    expect(() => readAndClearClipboard({ platform: "win32", env: {}, run: failing })).toThrow(/Nothing was stored.*--stdin.*--prompt/);
     const missing = fakeRunner({}).run;
     expect(() => readAndClearClipboard({ platform: "win32", env: {}, run: missing })).toThrow(ClipboardUnavailableError);
   });

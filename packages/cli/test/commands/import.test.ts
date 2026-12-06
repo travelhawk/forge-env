@@ -75,7 +75,7 @@ describe("import", () => {
     expect(missing.code).toBe(1);
     expect(missing.stderr).toMatch(/Cannot read/);
     const clip = await runCli(["import", "--clip"], { cwd: t.root });
-    expect(clip.stderr).toMatch(/clipboard is empty/);
+    expect(clip.stderr).toMatch(/clipboard is empty.*import <file>/);
     const none = await runCli(["import"], { cwd: t.root });
     expect(none.stderr).toMatch(/--clip/);
   });

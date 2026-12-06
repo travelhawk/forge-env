@@ -47,7 +47,7 @@ describe("add", () => {
   it("aborts on an empty clipboard and stores nothing", async () => {
     const r = await runCli(["add", "X"], { cwd: t.root });
     expect(r.code).toBe(1);
-    expect(r.stderr).toMatch(/clipboard is empty\. Copy the value/);
+    expect(r.stderr).toMatch(/clipboard is empty\. Copy the value.*--stdin.*--prompt/);
     expect(readStore().entries).toEqual([]);
   });
 
