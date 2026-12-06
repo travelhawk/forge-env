@@ -10,7 +10,8 @@ export interface TempHome {
 
 /** A throwaway FORGE_ENV_HOME in key-file mode. Never touches ~/.forge-env. */
 export function useTempHome(): TempHome {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "forge-env-test-"));
+  // Real path: on macOS the temp dir is a symlink into /private, and process.cwd() resolves it.
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "forge-env-test-")));
   const home = path.join(root, "home");
   vi.stubEnv("FORGE_ENV_HOME", home);
   vi.stubEnv("FORGE_ENV_KEY_MODE", "file");
