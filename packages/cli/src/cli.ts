@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import { Command, CommanderError } from "commander";
 import * as add from "./commands/add.js";
+import * as agent from "./commands/agent.js";
 import * as backup from "./commands/backup.js";
 import * as check from "./commands/check.js";
 import * as doctor from "./commands/doctor.js";
@@ -21,7 +22,7 @@ import { EXIT_ERROR, EXIT_OK } from "./core/exitcodes.js";
 import { warn } from "./core/output.js";
 
 // Each command module exports register(program). Add new commands here.
-const commands: Array<{ register(program: Command): void }> = [add, importCmd, ls, rm, mv, run, init, check, map, status, sync, backup, restore, doctor, migrate];
+const commands: Array<{ register(program: Command): void }> = [add, importCmd, ls, rm, mv, run, init, check, map, status, sync, backup, restore, doctor, migrate, agent];
 
 // Resolves to packages/cli/package.json from both src/ and dist/.
 const { version } = createRequire(import.meta.url)("../package.json") as { version: string };
