@@ -139,7 +139,7 @@ describe("sync gh (FR-12)", () => {
   // A terminal sends Ctrl+C to the whole process group, so gh dies too.
   it.runIf(hasBuiltCli && process.platform !== "win32")("Ctrl+C to the process group stops the built CLI", async () => {
     vi.stubEnv("FAKE_TOOL_DELAY_MS", "2000");
-    const child = spawn(process.execPath, [BUILT_CLI, "sync", "gh", "--repo", "acme/shop"], {
+    const child = spawn(process.execPath, [BUILT_CLI, "sync", "gh", "--repo", "acme/shop", "--yes"], {
       cwd: repo,
       env: process.env,
       detached: true,
