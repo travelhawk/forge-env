@@ -28,7 +28,7 @@ export function register(program: Command): void {
         );
       }
       // Keep the file as written, including fields this version does not know.
-      const raw = JSON.parse(fs.readFileSync(found.path, "utf8")) as Record<string, unknown>;
+      const raw = JSON.parse(fs.readFileSync(found.path, "utf8").replace(/^\uFEFF/, "")) as Record<string, unknown>;
       raw.map = { ...found.data.map, [name]: target };
       fs.writeFileSync(found.path, JSON.stringify(raw, null, 2) + "\n");
       out(`Mapped ${name} -> ${target} in ${found.path}.`);

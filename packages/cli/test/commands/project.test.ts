@@ -147,6 +147,16 @@ describe("map (FR-08)", () => {
   });
 });
 
+describe("project file with a UTF-8 BOM", () => {
+  it("is read by status and map, as Windows PowerShell 5.1 writes it", async () => {
+    await add("NEON_URL", "val-db-global", "--global");
+    fs.writeFileSync(projectFile(), "\uFEFF" + JSON.stringify({ project: "shop", required: ["DATABASE_URL"] }));
+    expect((await cli(["status"])).code).toBe(0);
+    expect((await cli(["map", "DATABASE_URL", "NEON_URL"])).code).toBe(0);
+    expect(readProject().map).toEqual({ DATABASE_URL: "NEON_URL" });
+  });
+});
+
 describe("status", () => {
   it("shows project, env, link and key mode", async () => {
     writeProject(repo, { project: "shop" });

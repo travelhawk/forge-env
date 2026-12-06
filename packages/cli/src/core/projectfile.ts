@@ -27,7 +27,8 @@ function invalid(file: string, detail: string): CliError {
 export function parseProjectFile(text: string, file: string): ProjectFile {
   let raw: unknown;
   try {
-    raw = JSON.parse(text);
+    // Windows PowerShell 5.1 and older editors write a UTF-8 BOM.
+    raw = JSON.parse(text.replace(/^\uFEFF/, ""));
   } catch {
     throw invalid(file, "not valid JSON");
   }

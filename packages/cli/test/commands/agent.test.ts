@@ -105,4 +105,15 @@ describe("agent setup (FR-15)", () => {
     expect(read(settings)).toBe("{ broken");
     expect(fs.existsSync(path.join(repo, "AGENTS.md"))).toBe(false);
   });
+
+  it("reads a settings.json that starts with a UTF-8 BOM", async () => {
+    const settings = path.join(repo, ".claude", "settings.json");
+    fs.mkdirSync(path.dirname(settings));
+    fs.writeFileSync(settings, "﻿" + JSON.stringify({ model: "opus" }));
+    const r = await runCli(["agent", "setup", "--claude-settings"], { cwd: repo });
+    expect(r.code).toBe(0);
+    const data = JSON.parse(read(settings).replace(/^﻿/, "")) as { model: string; permissions: { deny: string[] } };
+    expect(data.model).toBe("opus");
+    expect(data.permissions.deny.length).toBeGreaterThan(0);
+  });
 });

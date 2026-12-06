@@ -44,7 +44,7 @@ function planSettings(file: string): Write {
   let data: Record<string, unknown> = {};
   if (before.trim() !== "") {
     try {
-      data = JSON.parse(before) as Record<string, unknown>;
+      data = JSON.parse(before.replace(/^\uFEFF/, "")) as Record<string, unknown>;
     } catch {
       throw new CliError(`${file} is not valid JSON. Fix it, then run "forge-env agent setup" again. Nothing was changed.`);
     }
