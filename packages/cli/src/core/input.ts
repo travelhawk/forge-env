@@ -1,3 +1,4 @@
+import { createInterface } from "node:readline/promises";
 import { CliError } from "./errors.js";
 
 /** Reads all of piped stdin. Refuses a terminal, where typing would echo the value. */
@@ -40,4 +41,21 @@ export function readHidden(question: string, stream: NodeJS.ReadStream = process
     stream.resume();
     stream.on("data", onData);
   });
+}
+
+/** Passphrases and confirmations are typed, never piped (spec UX rules). */
+export function assertTty(action: string, stream: Pick<NodeJS.ReadStream, "isTTY"> = process.stdin): void {
+  if (!stream.isTTY) {
+    throw new CliError(`${action} needs an interactive terminal. Run it directly in a terminal, not from a script or pipe.`);
+  }
+}
+
+/** One visible line from the terminal, e.g. an answer to a question. */
+export async function readLine(question: string, stream: NodeJS.ReadStream = process.stdin): Promise<string> {
+  const rl = createInterface({ input: stream, output: process.stderr, terminal: true });
+  try {
+    return await rl.question(question);
+  } finally {
+    rl.close();
+  }
 }
