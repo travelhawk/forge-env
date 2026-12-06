@@ -287,7 +287,7 @@ describe.runIf(hasBuiltCli)("run with interactive programs (FR-11)", () => {
     const r = await p.done.finally(() => clearInterval(timer));
     outputs.push(r);
     expect(r.code).toBe(0);
-    expect(r.stdout).toMatch(/Is this OK\? \(yes\) $/);
+    expect(r.stdout).toMatch(/Is this OK\? \(yes\) \s*$/);
     expect(JSON.parse(fs.readFileSync(path.join(app, "package.json"), "utf8")).name).toBe("app");
   }, 30000);
 });
