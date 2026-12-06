@@ -1,7 +1,7 @@
 import type { Command } from "commander";
 import { runChild } from "../core/child.js";
 import { CliError } from "../core/errors.js";
-import { EXIT_ERROR } from "../core/exitcodes.js";
+import { EXIT_CANCELLED, EXIT_ERROR } from "../core/exitcodes.js";
 import { buildPatterns } from "../core/mask.js";
 import type { Patterns } from "../core/mask.js";
 import { assertEnvName } from "../core/names.js";
@@ -26,6 +26,9 @@ interface Destination {
   /** Arguments for one key; the value goes to stdin. */
   args(name: string): string[];
 }
+
+/** 128 + SIGINT, and STATUS_CONTROL_C_EXIT on Windows. */
+const INTERRUPTED = new Set([EXIT_CANCELLED, 0xc000013a]);
 
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
@@ -67,14 +70,34 @@ async function sync(dest: Destination, opts: SyncOptions, env: string): Promise<
   // Masks the tool's own output, in case it echoes what it received.
   const { patterns } = buildPatterns(secrets);
   const failed: string[] = [];
-  for (const s of secrets) {
-    let code: number;
-    try {
-      code = await sendOne(dest.tool, dest.args(s.name), s.value, patterns);
-    } catch {
-      code = EXIT_ERROR;
+  const sentNames: string[] = [];
+  // Ctrl+C stops the loop; runChild alone would only end the current call.
+  let cancelled = false;
+  const onSigint = () => {
+    cancelled = true;
+  };
+  process.on("SIGINT", onSigint);
+  try {
+    for (const [i, s] of secrets.entries()) {
+      let code: number;
+      try {
+        code = await sendOne(dest.tool, dest.args(s.name), s.value, patterns);
+      } catch {
+        code = EXIT_ERROR;
+      }
+      if (code === 0) sentNames.push(s.name);
+      else failed.push(s.name);
+      if (cancelled || INTERRUPTED.has(code)) {
+        const notSent = secrets.slice(i + 1).map((r) => r.name);
+        const list = (names: string[]) => (names.length > 0 ? names.join(", ") : "none");
+        throw new CliError(
+          `Cancelled. Sent: ${list(sentNames)}. Failed or interrupted: ${list(failed)}. Not sent: ${list(notSent)}.`,
+          EXIT_CANCELLED,
+        );
+      }
     }
-    if (code !== 0) failed.push(s.name);
+  } finally {
+    process.off("SIGINT", onSigint);
   }
   if (failed.length > 0) {
     throw new CliError(

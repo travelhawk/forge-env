@@ -1,7 +1,8 @@
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { expectNoLeak, runCli, useTempHome, writeProject } from "../helpers.js";
+import { BUILT_CLI, expectNoLeak, hasBuiltCli, runCli, useTempHome, writeProject } from "../helpers.js";
 import type { CliResult, TempHome } from "../helpers.js";
 import { fakeTools } from "../tools.js";
 import type { ToolCall } from "../tools.js";
@@ -97,6 +98,37 @@ describe("sync gh (FR-12)", () => {
     expect(tools.calls().map((c) => c.args[2])).toEqual(["API_KEY", "DATABASE_URL", "TLS_KEY"]);
     expect(r.stderr).toMatch(/Failed \(1 of 3\): DATABASE_URL/);
   });
+
+  it("Ctrl+C stops the loop: no later key is sent, exit 130", async () => {
+    vi.stubEnv("FAKE_TOOL_DELAY_MS", "500");
+    const pending = cli(["sync", "gh", "--repo", "acme/shop"]);
+    await vi.waitFor(() => expect(tools.calls()).toHaveLength(1), { timeout: 10000 });
+    process.emit("SIGINT", "SIGINT");
+    const r = await pending;
+    expect(r.code).toBe(130);
+    expect(tools.calls().map((c) => c.args[2])).toEqual(["API_KEY"]);
+    expect(r.stderr).toMatch(/Cancelled\. Sent: API_KEY\..*Not sent: DATABASE_URL, TLS_KEY\./);
+  });
+
+  // A terminal sends Ctrl+C to the whole process group, so gh dies too.
+  it.runIf(hasBuiltCli && process.platform !== "win32")("Ctrl+C to the process group stops the built CLI", async () => {
+    vi.stubEnv("FAKE_TOOL_DELAY_MS", "2000");
+    const child = spawn(process.execPath, [BUILT_CLI, "sync", "gh", "--repo", "acme/shop"], {
+      cwd: repo,
+      env: process.env,
+      detached: true,
+    });
+    let stderr = "";
+    child.stderr.on("data", (d: Buffer) => (stderr += d.toString()));
+    child.stdout.resume();
+    const code = new Promise<number | null>((resolve) => child.on("close", resolve));
+    await vi.waitFor(() => expect(tools.calls()).toHaveLength(1), { timeout: 10000 });
+    process.kill(-(child.pid as number), "SIGINT");
+    expect(await code).toBe(130);
+    outputs.push({ code: 130, stdout: "", stderr });
+    expect(tools.calls()).toHaveLength(1);
+    expect(stderr).toMatch(/Cancelled\. Sent: none\. Failed or interrupted: API_KEY\. Not sent: DATABASE_URL, TLS_KEY\./);
+  }, 20000);
 
   it("--dry-run lists target and names but sends nothing", async () => {
     const r = await cli(["sync", "gh", "--repo", "acme/shop", "--dry-run"]);
