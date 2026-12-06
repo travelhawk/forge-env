@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runChild } from "../../src/core/child.js";
 import { buildPatterns } from "../../src/core/mask.js";
-import { expectNoLeak, runCli, useTempHome, writeProject } from "../helpers.js";
+import { expectNoLeak, hasBuiltCli, runCli, startCli, useTempHome, writeProject } from "../helpers.js";
 import type { CliResult, TempHome } from "../helpers.js";
 
 const io = vi.hoisted(() => ({ stdin: "" }));
@@ -27,6 +27,7 @@ const VALUES = {
   short: "abc",
   pem: "-----BEGIN TEST KEY-----\nAAAAsecretline1AAAA\nBBBBsecretline2BBBB\n-----END TEST KEY-----",
   pass: "s3cr3t/p@ss!word (x)",
+  token: "tok-prompt-98765",
 };
 
 let t: TempHome;
@@ -228,4 +229,40 @@ describe("run masking (FR-11)", () => {
     expect(await exit).toBe(0);
     expect(output).toBe("Your name? Hello Ada, token [REDACTED:TOKEN]\n");
   });
+});
+
+// FR-11: these interactive programs must run to the end under the real `run`
+// setup (stdin passed through, output piped through the masker): a readline
+// prompt and `npm init`.
+describe.runIf(hasBuiltCli)("run with interactive programs (FR-11)", () => {
+  it("a readline prompt shows before input and runs to completion", async () => {
+    await add("TOKEN", VALUES.token);
+    const p = startCli(["run", "--", NODE, fixture("prompt.cjs")], { cwd: repo });
+    await vi.waitFor(() => expect(p.output.stdout).toBe("Your name? "), { timeout: 10000 });
+    p.child.stdin.end("Ada\n");
+    const r = await p.done;
+    outputs.push(r);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toBe("Your name? Hello Ada, token [REDACTED:TOKEN]\n");
+  });
+
+  it("npm init answers every prompt and writes package.json", async () => {
+    const app = path.join(t.root, "app");
+    fs.mkdirSync(app);
+    const p = startCli(["run", "--", "npm", "init"], { cwd: app });
+    await vi.waitFor(() => expect(p.output.stdout).toMatch(/package name: \(app\) $/), { timeout: 15000 });
+    // Answer each prompt with Enter once it is shown.
+    let answered = 0;
+    const timer = setInterval(() => {
+      if (/[:)] $/.test(p.output.stdout) && p.output.stdout.length !== answered) {
+        answered = p.output.stdout.length;
+        p.child.stdin.write("\n");
+      }
+    }, 50);
+    const r = await p.done.finally(() => clearInterval(timer));
+    outputs.push(r);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toMatch(/Is this OK\? \(yes\) $/);
+    expect(JSON.parse(fs.readFileSync(path.join(app, "package.json"), "utf8")).name).toBe("app");
+  }, 30000);
 });

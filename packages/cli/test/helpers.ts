@@ -78,16 +78,21 @@ export const BUILT_CLI = path.join(path.dirname(fileURLToPath(import.meta.url)),
 /** Tests that need separate processes run the built CLI; CI builds before testing. */
 export const hasBuiltCli = fs.existsSync(BUILT_CLI) || !!process.env.CI;
 
-/** Runs the built CLI in its own process, with the current (stubbed) env. */
-export function spawnCli(args: string[], opts: { cwd?: string; input?: string } = {}): Promise<CliResult> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [BUILT_CLI, ...args], { cwd: opts.cwd, env: process.env });
-    let stdout = "";
-    let stderr = "";
-    child.stdout.on("data", (d: Buffer) => (stdout += d.toString()));
-    child.stderr.on("data", (d: Buffer) => (stderr += d.toString()));
+/** Starts the built CLI in its own process, with the current (stubbed) env and stdin as a pipe. */
+export function startCli(args: string[], opts: { cwd?: string } = {}) {
+  const child = spawn(process.execPath, [BUILT_CLI, ...args], { cwd: opts.cwd, env: process.env });
+  const r: CliResult = { code: 1, stdout: "", stderr: "" };
+  child.stdout.on("data", (d: Buffer) => (r.stdout += d.toString()));
+  child.stderr.on("data", (d: Buffer) => (r.stderr += d.toString()));
+  const done = new Promise<CliResult>((resolve, reject) => {
     child.on("error", reject);
-    child.on("close", (code) => resolve({ code: code ?? 1, stdout, stderr }));
-    child.stdin.end(opts.input ?? "");
+    child.on("close", (code) => resolve({ ...r, code: code ?? 1 }));
   });
+  return { child, output: r, done };
+}
+
+export function spawnCli(args: string[], opts: { cwd?: string; input?: string } = {}): Promise<CliResult> {
+  const { child, done } = startCli(args, opts);
+  child.stdin.end(opts.input ?? "");
+  return done;
 }
