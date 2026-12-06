@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { CliError } from "./errors.js";
+import { powershellPath } from "./which.js";
 import { warn } from "./output.js";
 
 export interface RunResult {
@@ -19,7 +20,8 @@ export interface ClipboardDeps {
 }
 
 const defaultRun: Runner = (cmd, args, opts) => {
-  const r = spawnSync(cmd, args, {
+  // Never a powershell.exe from the current directory.
+  const r = spawnSync(cmd === "powershell.exe" ? powershellPath() : cmd, args, {
     input: opts.input ?? "",
     encoding: "utf8",
     windowsHide: true,

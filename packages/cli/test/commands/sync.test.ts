@@ -117,6 +117,16 @@ describe("sync gh (FR-12)", () => {
     expect(tools.calls()).toHaveLength(0);
   });
 
+  it("asks before sending project keys too, because a cloned repo can name any project", async () => {
+    const r = await cli(["sync", "gh", "--repo", "acme/shop", "--env", "production", "--include-global", "--ask"]);
+    writeProject(repo, { project: "shop" });
+    const only = await cli(["sync", "gh", "--repo", "acme/shop", "--env", "production", "--ask"]);
+    expect(r.code).toBe(1);
+    expect(only.code).toBe(1);
+    expect(only.stderr).toMatch(/project shop.*--yes/);
+    expect(tools.calls()).toHaveLength(0);
+  });
+
   it("continues after a failing key and reports it at the end with exit 1", async () => {
     vi.stubEnv("FAKE_TOOL_FAIL", "DATABASE_URL");
     const r = await cli(["sync", "gh", "--repo", "acme/shop"]);
