@@ -1,0 +1,192 @@
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { Writable } from "node:stream";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { runChild } from "../../src/core/child.js";
+import { buildPatterns } from "../../src/core/mask.js";
+import { expectNoLeak, runCli, useTempHome, writeProject } from "../helpers.js";
+import type { CliResult, TempHome } from "../helpers.js";
+
+const io = vi.hoisted(() => ({ stdin: "" }));
+vi.mock("../../src/core/input.js", () => ({
+  readStdin: async () => io.stdin,
+  readHidden: async () => "",
+}));
+
+const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "fixtures");
+const fixture = (name: string) => path.join(FIXTURES, name);
+const NODE = process.execPath;
+const sha = (v: string) => createHash("sha256").update(v).digest("hex");
+
+const VALUES = {
+  global: "glob-db-url-1234",
+  prod: "prod-db-url-5678",
+  api: "api/key+with?odd&chars",
+  short: "abc",
+};
+
+let t: TempHome;
+let repo: string;
+const outputs: CliResult[] = [];
+
+async function cli(args: string[], cwd = repo) {
+  const r = await runCli(args, { cwd });
+  outputs.push(r);
+  return r;
+}
+
+async function add(name: string, value: string, ...args: string[]) {
+  io.stdin = value;
+  expect((await cli(["add", name, "--stdin", ...args])).code).toBe(0);
+}
+
+beforeEach(async () => {
+  t = useTempHome();
+  outputs.length = 0;
+  repo = path.join(t.root, "repo");
+  writeProject(repo, { project: "shop", required: ["DATABASE_URL", "API_KEY"] });
+  await add("DATABASE_URL", VALUES.global, "--global");
+  await add("DATABASE_URL", VALUES.prod, "-p", "shop", "--env", "production");
+  await add("API_KEY", VALUES.api);
+});
+afterEach(() => {
+  expectNoLeak([VALUES.global, VALUES.prod, VALUES.api], ...outputs);
+  t.cleanup();
+});
+
+describe("run (FR-10)", () => {
+  it("passes args with spaces and & ^ \" unchanged, without a shell", async () => {
+    const args = ["a b", "&", "^", '"quoted"', 'x"y', "|", "<>", "%PATH%", "$HOME", ""];
+    const direct = await cli(["run", "--", NODE, fixture("echo-argv.cjs"), ...args]);
+    expect(direct.code).toBe(0);
+    expect(JSON.parse(direct.stdout)).toEqual(args);
+    if (process.platform === "win32") {
+      // A .cmd shim, like npm's, must work without --shell.
+      const shim = await cli(["run", "--", fixture("echo-argv.cmd"), ...args.filter((a) => a !== "%PATH%")]);
+      expect(shim.code).toBe(0);
+      expect(JSON.parse(shim.stdout)).toEqual(args.filter((a) => a !== "%PATH%"));
+    }
+  });
+
+  it("runs npm run <script> without --shell, with secrets in the env", async () => {
+    fs.writeFileSync(
+      path.join(repo, "package.json"),
+      JSON.stringify({ name: "shop", private: true, scripts: { show: 'node -e "console.log(process.env.API_KEY)"' } }),
+    );
+    const r = await cli(["run", "--", "npm", "run", "show", "--silent"]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain("[REDACTED:API_KEY]");
+  });
+
+  it("passes the child's exit code through", async () => {
+    expect((await cli(["run", "--", NODE, fixture("exit-code.cjs"), "7"])).code).toBe(7);
+    expect((await cli(["run", "--", NODE, fixture("exit-code.cjs"), "0"])).code).toBe(0);
+  });
+
+  it("uses a shell only with --shell", async () => {
+    const line = ["node", fixture("exit-code.cjs"), "2", "||", "node", fixture("exit-code.cjs"), "6"];
+    expect((await cli(["run", "--", ...line])).code).toBe(2);
+    expect((await cli(["run", "--shell", "--", ...line])).code).toBe(6);
+  });
+
+  it("aborts with exit 3 before starting when required keys are missing, listing all", async () => {
+    writeProject(repo, { project: "shop", required: ["DATABASE_URL", "STRIPE_KEY", "SENTRY_DSN"] });
+    const marker = path.join(t.root, "started");
+    const start = ["run", "--", NODE, "-e", `require("fs").writeFileSync(${JSON.stringify(marker)}, "")`];
+    const r = await cli(start);
+    expect(r.code).toBe(3);
+    expect(r.stderr).toMatch(/SENTRY_DSN, STRIPE_KEY/);
+    expect(r.stderr).toMatch(/--allow-missing/);
+    expect(fs.existsSync(marker)).toBe(false);
+
+    const allowed = await cli(["run", "--allow-missing", ...start.slice(1)]);
+    expect(allowed.code).toBe(0);
+    expect(allowed.stderr).toMatch(/Missing required keys.*SENTRY_DSN, STRIPE_KEY/);
+    expect(fs.existsSync(marker)).toBe(true);
+  });
+
+  it("resolves per environment, from a subfolder (FR-07, FR-09)", async () => {
+    const sub = path.join(repo, "src", "deep");
+    fs.mkdirSync(sub, { recursive: true });
+    const hash = [NODE, "-e", 'console.log(require("crypto").createHash("sha256").update(process.env.DATABASE_URL).digest("hex"))'];
+    const dev = await cli(["run", "--", ...hash], sub);
+    expect(dev.stdout.trim()).toBe(sha(VALUES.global));
+    const prod = await cli(["run", "--env", "production", "--", ...hash], sub);
+    expect(prod.stdout.trim()).toBe(sha(VALUES.prod));
+  });
+
+  it("outside a project uses only global values and says so", async () => {
+    const r = await cli(["run", "--", NODE, "-e", "console.log(process.env.API_KEY === undefined)"], t.root);
+    expect(r.code).toBe(0);
+    expect(r.stdout.trim()).toBe("true");
+    expect(r.stderr).toMatch(/No \.forge-env\.json found.*global values only/);
+  });
+
+  it("reports a command that cannot be started", async () => {
+    const r = await cli(["run", "--", "forge-env-no-such-command-xyz"]);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toMatch(/Cannot start "forge-env-no-such-command-xyz"/);
+  });
+});
+
+describe("run masking (FR-11)", () => {
+  it("shows [REDACTED:X] for console.log(process.env.X)", async () => {
+    const r = await cli(["run", "--", NODE, "-e", "console.log(process.env.API_KEY)"]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toBe("[REDACTED:API_KEY]\n");
+  });
+
+  it("masks raw, base64, hex and URL-encoded values on stdout and stderr, and split writes", async () => {
+    const r = await cli(["run", "--", NODE, fixture("print-env.cjs"), "API_KEY", "raw", "base64", "hex", "url", "stderr", "split"]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain("raw=[REDACTED:API_KEY]\n");
+    expect(r.stdout).toContain("b64=[REDACTED:API_KEY]\n");
+    expect(r.stdout).toContain("hex=[REDACTED:API_KEY]\n");
+    expect(r.stdout).toContain("url=https://x.test/?k=[REDACTED:API_KEY]\n");
+    expect(r.stdout).toContain("split=[REDACTED:API_KEY]\n");
+    expect(r.stderr).toContain("err=[REDACTED:API_KEY]\n");
+    for (const form of [Buffer.from(VALUES.api).toString("base64"), Buffer.from(VALUES.api).toString("hex"), encodeURIComponent(VALUES.api)]) {
+      expect(r.stdout).not.toContain(form);
+    }
+  });
+
+  it("names values too short to mask", async () => {
+    await add("PIN", VALUES.short);
+    const r = await cli(["run", "--", NODE, fixture("exit-code.cjs"), "0"]);
+    expect(r.code).toBe(0);
+    expect(r.stderr).toMatch(/Not masked \(shorter than 6 characters\): PIN/);
+  });
+
+  it("--no-mask warns on stderr", async () => {
+    const r = await cli(["run", "--no-mask", "--", NODE, fixture("exit-code.cjs"), "0"]);
+    expect(r.code).toBe(0);
+    expect(r.stderr).toMatch(/Warning: output masking is off/);
+  });
+
+  it("a readline prompt runs to completion; the prompt shows before input", async () => {
+    let output = "";
+    const sink = new Writable({
+      write(chunk: Buffer, _enc, cb) {
+        output += chunk.toString();
+        cb();
+      },
+    });
+    const { patterns } = buildPatterns([{ name: "TOKEN", value: VALUES.api }]);
+    const { child, exit } = runChild({
+      command: NODE,
+      args: [fixture("prompt.cjs")],
+      env: { ...process.env, TOKEN: VALUES.api },
+      shell: false,
+      patterns,
+      stdin: "pipe",
+      stdout: sink,
+      stderr: sink,
+    });
+    await vi.waitFor(() => expect(output).toBe("Your name? "), { timeout: 5000 });
+    child.stdin?.end("Ada\n");
+    expect(await exit).toBe(0);
+    expect(output).toBe("Your name? Hello Ada, token [REDACTED:TOKEN]\n");
+  });
+});
