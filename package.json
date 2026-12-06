@@ -1,7 +1,16 @@
 {
-  "name": "envault",
-  "version": "0.1.0",
-  "description": "Lokaler Secrets-Backlog mit DPAPI-Verschlüsselung — KI kann setzen und nutzen, aber nicht lesen",
-  "bin": { "envault": "./envault.js" },
-  "license": "MIT"
+  "name": "forge-env-monorepo",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "npm run build --workspaces",
+    "test": "npm run test --workspaces",
+    "typecheck": "npm run typecheck --workspaces"
+  }
 }
