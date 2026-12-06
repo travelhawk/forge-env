@@ -9,7 +9,7 @@ import { putValue } from "../../src/core/entries.js";
 import { buildPatterns } from "../../src/core/mask.js";
 import { updateStore } from "../../src/core/store.js";
 import { openVault } from "../../src/core/vault.js";
-import { expectNoLeak, hasBuiltCli, runCli, startCli, useTempHome, writeProject } from "../helpers.js";
+import { expectNoLeak, hasBuiltCli, runCli, spawnCli, startCli, useTempHome, writeProject } from "../helpers.js";
 import type { CliResult, TempHome } from "../helpers.js";
 
 const io = vi.hoisted(() => ({ stdin: "" }));
@@ -289,6 +289,28 @@ describe.runIf(hasBuiltCli)("run with interactive programs (FR-11)", () => {
     expect(r.code).toBe(0);
     expect(r.stdout).toMatch(/Is this OK\? \(yes\) $/);
     expect(JSON.parse(fs.readFileSync(path.join(app, "package.json"), "utf8")).name).toBe("app");
+  }, 30000);
+});
+
+// NFR-01: Node's debug output (spawn options, stream chunks) would show values
+// on forge-env's own stderr, past the masking.
+describe.runIf(hasBuiltCli)("NODE_DEBUG (NFR-01)", () => {
+  it("refuses to start, so no value reaches Node's debug output", async () => {
+    const fresh = "fresh-secret-4242";
+    const hex = (v: string) => [...Buffer.from(v)].map((b) => b.toString(16).padStart(2, "0")).join(" ");
+    for (const debug of ["child_process", "stream", "*"]) {
+      vi.stubEnv("NODE_DEBUG", debug);
+      const r = await spawnCli(["run", "--", NODE, "-e", "console.log(process.env.API_KEY)"], { cwd: repo });
+      const a = await spawnCli(["add", "NEW_KEY", "--stdin"], { cwd: repo, input: fresh });
+      outputs.push(r, a);
+      for (const x of [r, a]) {
+        expect(x.code).toBe(1);
+        expect(x.stderr).toMatch(/NODE_DEBUG is set/);
+        expect(x.stdout).toBe("");
+        for (const v of [VALUES.api, VALUES.global, fresh]) expect(x.stderr).not.toContain(hex(v));
+      }
+      expectNoLeak([fresh], r, a);
+    }
   }, 30000);
 });
 
