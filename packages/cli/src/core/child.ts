@@ -29,11 +29,17 @@ const FORWARDED: NodeJS.Signals[] = ["SIGTERM", "SIGHUP"];
  */
 export function runChild(opts: ChildOptions): { child: ChildProcess; exit: Promise<number> } {
   const masked = opts.patterns !== null;
-  const child = spawn(opts.command, opts.args, {
-    env: opts.env,
-    shell: opts.shell,
-    stdio: [opts.stdin ?? "inherit", masked ? "pipe" : "inherit", masked ? "pipe" : "inherit"],
-  });
+  let child: ChildProcess;
+  try {
+    child = spawn(opts.command, opts.args, {
+      env: opts.env,
+      shell: opts.shell,
+      stdio: [opts.stdin ?? "inherit", masked ? "pipe" : "inherit", masked ? "pipe" : "inherit"],
+    });
+  } catch (e) {
+    // Node's message for an invalid env quotes the value.
+    throw new CliError(`Cannot start "${opts.command}" (${(e as NodeJS.ErrnoException).code ?? "error"}).`, EXIT_ERROR);
+  }
   const drained: Promise<void>[] = [];
   if (opts.patterns) {
     const pairs: Array<[NodeJS.ReadableStream | null, Writable]> = [

@@ -5,6 +5,7 @@ import { parseDotenv } from "../core/dotenv.js";
 import { putValue } from "../core/entries.js";
 import type { PutResult } from "../core/entries.js";
 import { CliError } from "../core/errors.js";
+import { assertStorableValue } from "../core/names.js";
 import { out } from "../core/output.js";
 import { describeLocation, targetScope } from "../core/scope.js";
 import type { ScopeOptions } from "../core/scope.js";
@@ -63,6 +64,8 @@ export function register(program: Command): void {
     if (values.length === 0) {
       throw new CliError(empty.length > 0 ? "All values are empty. Nothing imported." : "No KEY=VALUE lines found.");
     }
+
+    for (const [name, value] of values) assertStorableValue(name, value);
 
     const results: PutResult[] = await updateStore(async (store) => {
       const vault = await openVault(store, { allowCreate: true });

@@ -1,7 +1,7 @@
 import { armor, Decrypter, Encrypter } from "age-encryption";
 import { CliError } from "./errors.js";
 import { assertTty, readHidden } from "./input.js";
-import { assertEnvName, assertProjectName, isKeyName } from "./names.js";
+import { assertEnvName, assertProjectName, assertStorableValue, isKeyName } from "./names.js";
 import { GLOBAL_SCOPE } from "./store.js";
 import type { Store } from "./store.js";
 import type { Vault } from "./vault.js";
@@ -97,6 +97,7 @@ export async function openBackup(text: string, passphrase: string): Promise<Back
       typeof e.createdAt === "string" &&
       typeof e.updatedAt === "string";
     if (!ok) throw new CliError(`${INVALID} (invalid entry)`);
+    assertStorableValue(e.name as string, e.value as string);
     if (e.scope !== GLOBAL_SCOPE) assertProjectName(e.scope as string);
     if (e.env !== null) assertEnvName(e.env as string);
   }

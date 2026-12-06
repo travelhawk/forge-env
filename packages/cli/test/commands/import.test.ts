@@ -70,6 +70,15 @@ describe("import", () => {
     expectNoLeak(["imp-leak-1", "imp-leak-2", "ok-value"], r);
   });
 
+  it("NFR-01: imports nothing when a value has a NUL byte, naming only the key", async () => {
+    fs.writeFileSync(file, "GOOD=imp-good-value-1\nBAD=imp-bad\u0000value-2\n");
+    const r = await runCli(["import", file], { cwd: t.root });
+    expect(r.code).toBe(1);
+    expect(r.stderr).toMatch(/BAD contains a NUL byte/);
+    expect(readStore().entries).toEqual([]);
+    expectNoLeak(["imp-good-value-1", "imp-bad", "value-2"], r);
+  });
+
   it("fails clearly for a missing file, empty clipboard or missing source", async () => {
     const missing = await runCli(["import", path.join(t.root, "nope.env")], { cwd: t.root });
     expect(missing.code).toBe(1);

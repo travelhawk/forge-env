@@ -76,6 +76,16 @@ describe("add", () => {
     expectNoLeak([SECRET, "prompted-value-1"], a, b, c);
   });
 
+  it("NFR-01: rejects a value with a NUL byte, naming only the key", async () => {
+    const value = "TOPSECRET\u0000VALUE1234567";
+    io.stdin = value;
+    const r = await runCli(["add", "NULKEY", "--stdin"], { cwd: t.root });
+    expect(r.code).toBe(1);
+    expect(r.stderr).toMatch(/NULKEY contains a NUL byte/);
+    expect(readStore().entries).toEqual([]);
+    expectNoLeak([value, "TOPSECRET", "VALUE1234567"], r);
+  });
+
   it("shows old and new fingerprint when overwriting", async () => {
     io.stdin = "first-value";
     const first = await runCli(["add", "K", "--stdin"], { cwd: t.root });

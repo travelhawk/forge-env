@@ -2,7 +2,7 @@ import type { Command } from "commander";
 import { dpapiDecrypt, LEGACY_GLOBAL, legacyStorePath, readLegacyStore } from "../core/envault.js";
 import { CliError } from "../core/errors.js";
 import { EXIT_ERROR } from "../core/exitcodes.js";
-import { isKeyName, isProjectName } from "../core/names.js";
+import { hasNul, isKeyName, isProjectName } from "../core/names.js";
 import { out, warn } from "../core/output.js";
 import { findEntry, GLOBAL_SCOPE, newEntryId, updateStore } from "../core/store.js";
 import type { Store } from "../core/store.js";
@@ -12,7 +12,7 @@ interface Row {
   name: string;
   scope: string;
   fp: string | null;
-  state: "imported" | "skipped (already in forge-env)" | "failed: cannot be decrypted" | "failed: invalid name";
+  state: "imported" | "skipped (already in forge-env)" | "failed: cannot be decrypted" | "failed: invalid name" | "failed: value contains a NUL byte";
 }
 
 function markDone(store: Store, now: string): void {
@@ -59,6 +59,10 @@ export function register(program: Command): void {
           const value = values[i];
           if (value === null || value === undefined) {
             row.state = "failed: cannot be decrypted";
+            continue;
+          }
+          if (hasNul(value)) {
+            row.state = "failed: value contains a NUL byte";
             continue;
           }
           row.fp = vault.fingerprint(value);

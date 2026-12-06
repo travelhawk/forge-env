@@ -5,7 +5,10 @@ import { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runChild } from "../../src/core/child.js";
+import { putValue } from "../../src/core/entries.js";
 import { buildPatterns } from "../../src/core/mask.js";
+import { updateStore } from "../../src/core/store.js";
+import { openVault } from "../../src/core/vault.js";
 import { expectNoLeak, hasBuiltCli, runCli, startCli, useTempHome, writeProject } from "../helpers.js";
 import type { CliResult, TempHome } from "../helpers.js";
 
@@ -125,6 +128,28 @@ describe("run (FR-10)", () => {
     expect(r.code).toBe(0);
     expect(r.stdout.trim()).toBe("true");
     expect(r.stderr).toMatch(/No \.forge-env\.json found.*global values only/);
+  });
+
+  it("NFR-01: a stored value with a NUL byte stops run without printing it", async () => {
+    const value = "TOPSECRET\u0000VALUE1234567";
+    // Stores from before NUL bytes were rejected can hold such a value.
+    await updateStore(async (store) =>
+      putValue(store, await openVault(store, { allowCreate: false }), { name: "NULKEY", scope: "global", env: null, value }),
+    );
+    const r = await cli(["run", "--", NODE, "-e", "1"]);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toMatch(/NUL byte.*NULKEY/);
+    expectNoLeak(["TOPSECRET", "VALUE1234567"], r);
+
+    // Node's own error for such an env quotes the value; runChild must not pass it on.
+    let message = "";
+    try {
+      runChild({ command: NODE, args: ["-e", "1"], env: { X: value }, shell: false, patterns: null });
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toMatch(/^Cannot start ".*" \(ERR_INVALID_ARG_VALUE\)\.$/);
+    expect(message).not.toContain("TOPSECRET");
   });
 
   it("reports a command that cannot be started", async () => {
@@ -266,3 +291,4 @@ describe.runIf(hasBuiltCli)("run with interactive programs (FR-11)", () => {
     expect(JSON.parse(fs.readFileSync(path.join(app, "package.json"), "utf8")).name).toBe("app");
   }, 30000);
 });
+

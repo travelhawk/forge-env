@@ -35,3 +35,14 @@ export function assertProjectName(project: string): string {
   }
   return project;
 }
+
+/** A NUL byte cannot be passed to a program in an environment variable. */
+export function hasNul(value: string): boolean {
+  return value.includes("\0");
+}
+
+export function assertStorableValue(name: string, value: string): void {
+  if (hasNul(value)) {
+    throw new CliError(`The value of ${name} contains a NUL byte, which programs cannot receive as an environment variable. Nothing was changed.`);
+  }
+}

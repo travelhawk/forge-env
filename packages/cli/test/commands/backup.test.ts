@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { buildBackup, sealBackup } from "../../src/core/backup.js";
 import { fingerprint } from "../../src/core/fingerprint.js";
 import { keyFilePath } from "../../src/core/keyring.js";
 import { storeFile } from "../../src/core/paths.js";
@@ -124,6 +125,22 @@ describe("backup and restore (FR-13)", () => {
       rows.map(({ name, scope, env, fp, createdAt }) => ({ name, scope, env, fp, createdAt }));
     expect(view(lsB.entries)).toEqual(view(lsA.entries));
     expect(readStore().key?.id).not.toBe(keyA);
+  });
+
+  it("NFR-01: refuses a backup with a NUL byte in a value, naming only the key", async () => {
+    const store = readStore();
+    const payload = await buildBackup(store, await openVault(store, { allowCreate: false }));
+    const api = payload.entries.find((e) => e.name === "API_KEY");
+    if (!api) throw new Error("no API_KEY in backup");
+    api.value = "nul-api\u0000value-77";
+    fs.writeFileSync(file, await sealBackup(payload, PASS));
+
+    useHome(homeB);
+    const r = await restore();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toMatch(/API_KEY contains a NUL byte/);
+    expect(fs.existsSync(storeFile()) ? readStore().entries : []).toEqual([]);
+    expectNoLeak(["nul-api", "value-77"], r);
   });
 
   it("aborts both commands without a terminal and writes nothing", async () => {

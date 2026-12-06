@@ -61,7 +61,9 @@ export async function main(argv: string[]): Promise<number> {
       return e.exitCode;
     }
     if (e instanceof CommanderError) return e.exitCode === 0 ? EXIT_OK : EXIT_ERROR;
-    warn(`Error: ${e instanceof Error ? e.message : "unexpected failure"}`);
+    // Third-party messages may quote input, including secret values.
+    const code = (e as NodeJS.ErrnoException | null)?.code;
+    warn(`Error: unexpected failure${typeof code === "string" ? ` (${code})` : ""}.`);
     return EXIT_ERROR;
   }
 }

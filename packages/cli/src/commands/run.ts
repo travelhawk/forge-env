@@ -3,7 +3,7 @@ import { runChild } from "../core/child.js";
 import { CliError } from "../core/errors.js";
 import { EXIT_MISSING } from "../core/exitcodes.js";
 import { buildPatterns, MIN_MASK_LENGTH } from "../core/mask.js";
-import { assertEnvName } from "../core/names.js";
+import { assertEnvName, hasNul } from "../core/names.js";
 import { warn } from "../core/output.js";
 import { PROJECT_FILE } from "../core/projectfile.js";
 import { DEFAULT_ENV, missingKeys, resolveEntries } from "../core/resolve.js";
@@ -59,6 +59,12 @@ export function register(program: Command): void {
         const items = [...resolved.values()].sort((a, b) => Number(a.name === a.storeName) - Number(b.name === b.storeName));
         const values = await Promise.all(items.map((r) => vault.decrypt(r.entry.cipher)));
         items.forEach((r, i) => secrets.push({ name: r.name, value: values[i] as string }));
+      }
+
+      // Stores written before NUL bytes were rejected may still hold one.
+      const nul = secrets.filter((s) => hasNul(s.value)).map((s) => s.name);
+      if (nul.length > 0) {
+        throw new CliError(`Values with a NUL byte cannot be passed to a program: ${nul.join(", ")}. Replace them with "forge-env add".`);
       }
 
       let patterns = null;

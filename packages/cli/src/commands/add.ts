@@ -3,7 +3,7 @@ import { readAndClearClipboard } from "../core/clipboard.js";
 import { putValue } from "../core/entries.js";
 import { CliError } from "../core/errors.js";
 import { readHidden, readStdin } from "../core/input.js";
-import { assertKeyName } from "../core/names.js";
+import { assertKeyName, assertStorableValue } from "../core/names.js";
 import { out } from "../core/output.js";
 import { describeLocation, targetScope } from "../core/scope.js";
 import type { ScopeOptions } from "../core/scope.js";
@@ -51,6 +51,7 @@ export function register(program: Command): void {
     }
     value = value.trim();
     if (value === "") throw new CliError("The value is empty. Nothing was stored.");
+    assertStorableValue(name, value);
 
     const result = await updateStore(async (store) => {
       const vault = await openVault(store, { allowCreate: true });
