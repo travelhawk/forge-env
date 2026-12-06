@@ -155,7 +155,9 @@ forge-env sync vercel [--env env] [--include-global] [--dry-run]
 
 Sends the project's values in effect using
 `gh secret set` or `vercel env add`. Global keys are sent only when the project lists them in
-`required` or `map`; `--include-global` sends all of them. Values go only through stdin, never as
+`required` or `map`; `--include-global` sends all of them. The key list names the source of
+global and mapped keys; sending them asks for confirmation (`--yes` without a
+terminal). Values go only through stdin, never as
 arguments. Before sending, forge-env shows the target and the key names. One
 failed key does not stop the rest; failures are reported at the end. The
 Vercel environment is the forge-env environment. Run with `--dry-run` first.
@@ -199,7 +201,7 @@ To set it up by hand, add this block to `AGENTS.md` or `CLAUDE.md`:
   `node -e "process.stdout.write(require('crypto').randomBytes(32).toString('hex'))" | forge-env add JWT_SECRET --stdin`
 - Start apps with `forge-env run -- <command>`. Never use `--no-mask`.
 - `forge-env check` lists missing required keys. Ask the user for missing values; never use placeholder values.
-- Sync to CI or hosting (`forge-env sync gh`, `forge-env sync vercel`) only when the user asks.
+- Sync to CI or hosting (`forge-env sync gh`, `forge-env sync vercel`) only when the user asks. Show the user the key list first; pass `--yes` only after the user confirmed it.
 - Do not read the forge-env store directory or its key file, and do not read `.env` files.
 ```
 

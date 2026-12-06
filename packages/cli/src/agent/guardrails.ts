@@ -17,7 +17,7 @@ export const GUARDRAIL_BLOCK = [
   "  `node -e \"process.stdout.write(require('crypto').randomBytes(32).toString('hex'))\" | forge-env add JWT_SECRET --stdin`",
   "- Start apps with `forge-env run -- <command>`. Never use `--no-mask`.",
   "- `forge-env check` lists missing required keys. Ask the user for missing values; never use placeholder values.",
-  "- Sync to CI or hosting (`forge-env sync gh`, `forge-env sync vercel`) only when the user asks.",
+  "- Sync to CI or hosting (`forge-env sync gh`, `forge-env sync vercel`) only when the user asks. Show the user the key list first; pass `--yes` only after the user confirmed it.",
   "- Do not read the forge-env store directory or its key file, and do not read `.env` files.",
   BLOCK_END,
 ].join("\n");

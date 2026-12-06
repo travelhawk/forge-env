@@ -4,6 +4,7 @@ import { CliError } from "../core/errors.js";
 import { EXIT_CANCELLED, EXIT_ERROR } from "../core/exitcodes.js";
 import { buildPatterns } from "../core/mask.js";
 import type { Patterns } from "../core/mask.js";
+import { readLine } from "../core/input.js";
 import { assertEnvName } from "../core/names.js";
 import { out, warn } from "../core/output.js";
 import { PROJECT_FILE } from "../core/projectfile.js";
@@ -18,6 +19,7 @@ interface SyncOptions {
   env?: string;
   dryRun?: boolean;
   includeGlobal?: boolean;
+  yes?: boolean;
 }
 
 interface Destination {
@@ -63,7 +65,12 @@ async function sync(dest: Destination, opts: SyncOptions, env: string): Promise<
 
   out(`Target:  ${dest.target}`);
   out(`Source:  project ${ctx.project}, env ${env}`);
-  out(`Keys (${items.length}): ${items.map((i) => i.name).join(", ")}`);
+  // Show where each value comes from, so a project file cannot hide a
+  // personal key behind a harmless name (map DATABASE_URL -> AWS_SECRET).
+  const personal = items.filter((i) => i.entry.scope === GLOBAL_SCOPE || i.storeName !== i.name);
+  const label = (i: (typeof items)[number]) =>
+    personal.includes(i) ? `${i.name} <- ${i.entry.scope === GLOBAL_SCOPE ? "global" : i.entry.scope}:${i.storeName}` : i.name;
+  out(`Keys (${items.length}): ${items.map(label).join(", ")}`);
   if (skipped > 0) {
     out(`Skipped ${skipped} global ${skipped === 1 ? "key" : "keys"} not listed in required or map. Use --include-global to send them.`);
   }
@@ -71,6 +78,14 @@ async function sync(dest: Destination, opts: SyncOptions, env: string): Promise<
   if (opts.dryRun) {
     out("Dry run: nothing was sent.");
     return;
+  }
+  if (personal.length > 0 && opts.yes !== true) {
+    const what = `${personal.length} ${personal.length === 1 ? "key comes" : "keys come"} from your global store or a map entry`;
+    if (!process.stdin.isTTY) {
+      throw new CliError(`${what}. Check the list above, then run again with --yes. Nothing was sent.`);
+    }
+    const answer = await readLine(`${what}. Send them? [y/N] `);
+    if (!/^y(es)?$/i.test(answer.trim())) throw new CliError("Cancelled. Nothing was sent.");
   }
   if (findExecutable(dest.tool) === null) {
     throw new CliError(`${dest.tool} not found on PATH. ${dest.install} Nothing was sent.`);
@@ -131,6 +146,7 @@ export function register(program: Command): void {
     .option("--env <env>", `forge-env environment to read (default: ${DEFAULT_ENV})`)
     .option("--dry-run", "only show target and key names")
     .option("--include-global", "also send global keys the project does not list in required or map")
+    .option("--yes", "send keys from the global store or a map entry without asking")
     .action(async (opts: SyncOptions & { repo?: string }) => {
       if (opts.repo !== undefined && !REPO.test(opts.repo)) {
         throw new CliError(`Invalid --repo "${opts.repo}". Use owner/repo.`);
@@ -156,6 +172,7 @@ export function register(program: Command): void {
     .option("-p, --project <name>", "project (default: project of .forge-env.json)")
     .option("--dry-run", "only show target and key names")
     .option("--include-global", "also send global keys the project does not list in required or map")
+    .option("--yes", "send keys from the global store or a map entry without asking")
     .action(async (opts: SyncOptions) => {
       const env = opts.env === undefined ? DEFAULT_ENV : assertEnvName(opts.env);
       await sync(

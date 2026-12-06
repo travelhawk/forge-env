@@ -26,6 +26,10 @@ let tools: ReturnType<typeof fakeTools>;
 const outputs: CliResult[] = [];
 
 async function cli(args: string[], cwd = repo) {
+  // Tests run without a terminal; "--ask" leaves out --yes to test the guard.
+  if (args[0] === "sync" && !args.includes("--dry-run")) {
+    args = args.includes("--ask") ? args.filter((x) => x !== "--ask") : [...args, "--yes"];
+  }
   const r = await runCli(args, { cwd });
   outputs.push(r);
   return r;
@@ -104,6 +108,15 @@ describe("sync gh (FR-12)", () => {
     expectNoLeak(["personal-token-9999"], ...outputs);
   });
 
+  it("names the source of global and mapped keys and needs --yes without a terminal", async () => {
+    writeProject(repo, { project: "shop", required: ["API_KEY"], map: { DATABASE_URL: "TLS_KEY" } });
+    const r = await cli(["sync", "gh", "--repo", "acme/shop", "--ask"]);
+    expect(r.code).toBe(1);
+    expect(r.stdout).toMatch(/DATABASE_URL <- shop:TLS_KEY/);
+    expect(r.stderr).toMatch(/--yes/);
+    expect(tools.calls()).toHaveLength(0);
+  });
+
   it("continues after a failing key and reports it at the end with exit 1", async () => {
     vi.stubEnv("FAKE_TOOL_FAIL", "DATABASE_URL");
     const r = await cli(["sync", "gh", "--repo", "acme/shop"]);
@@ -146,7 +159,7 @@ describe("sync gh (FR-12)", () => {
   it("--dry-run lists target and names but sends nothing", async () => {
     const r = await cli(["sync", "gh", "--repo", "acme/shop", "--dry-run"]);
     expect(r.code).toBe(0);
-    expect(r.stdout).toMatch(/API_KEY, DATABASE_URL, TLS_KEY/);
+    expect(r.stdout).toMatch(/API_KEY, DATABASE_URL <- global:DATABASE_URL, TLS_KEY/);
     expect(r.stdout).toMatch(/Dry run/);
     expect(tools.calls()).toEqual([]);
   });
