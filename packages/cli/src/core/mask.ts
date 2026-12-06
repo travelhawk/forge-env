@@ -2,8 +2,10 @@ import { Transform } from "node:stream";
 
 /** Values shorter than this are not masked; run names them instead (FR-11). */
 export const MIN_MASK_LENGTH = 6;
-/** How long a possible secret prefix is held back before it is shown anyway. */
+/** How long a short possible secret prefix is held back before it is shown anyway. */
 const IDLE_FLUSH_MS = 200;
+/** Longer prefixes are held until more output or the end of the stream. */
+const IDLE_SHOW_MAX = 3;
 
 export interface MaskSecret {
   name: string;
@@ -25,35 +27,76 @@ export interface Patterns {
   maxLength: number;
 }
 
+/** Characters a URL encoder leaves as they are, besides A-Z a-z 0-9. */
+const URL_SAFE = [
+  "-_.!~*'()", // encodeURIComponent
+  "-_.~", // RFC 3986, e.g. Python quote_plus, Go QueryEscape
+  "-_.~/", // Python quote
+  "-_.*", // application/x-www-form-urlencoded, e.g. URLSearchParams
+];
+
+function percentEncode(bytes: Buffer, safe: string, plus: boolean): string {
+  let s = "";
+  for (const b of bytes) {
+    const c = String.fromCharCode(b);
+    if (/[A-Za-z0-9]/.test(c) || (b < 0x80 && safe.includes(c))) s += c;
+    else if (plus && c === " ") s += "+";
+    else s += `%${b.toString(16).toUpperCase().padStart(2, "0")}`;
+  }
+  return s;
+}
+
 function variants(value: string): string[] {
   const bytes = Buffer.from(value, "utf8");
   const b64 = bytes.toString("base64");
-  const url = encodeURIComponent(value);
   const hex = bytes.toString("hex");
-  return [
-    bytes.toString("latin1"),
-    b64,
-    b64.replace(/=+$/, ""),
-    bytes.toString("base64url"),
-    hex,
-    hex.toUpperCase(),
-    url,
-    url.replace(/%[0-9A-F]{2}/g, (s) => s.toLowerCase()),
-  ];
+  const out = [bytes.toString("latin1"), b64, b64.replace(/=+$/, ""), bytes.toString("base64url"), hex, hex.toUpperCase()];
+  for (const safe of URL_SAFE) {
+    for (const plus of [false, true]) {
+      const url = percentEncode(bytes, safe, plus);
+      out.push(url, url.replace(/%[0-9A-F]{2}/g, (s) => s.toLowerCase()));
+    }
+  }
+  return out;
+}
+
+/**
+ * Forms of a value to mask. A multi-line value also counts with LF and CRLF
+ * line endings (Windows text-mode output), with escaped newlines, and line by
+ * line; lines below the minimum length are left out.
+ */
+function forms(value: string): { whole: string[]; lines: string[] } {
+  if (!/[\r\n]/.test(value)) return { whole: variants(value), lines: [] };
+  const lf = value.replace(/\r\n/g, "\n");
+  const endings = ["\n", "\r\n", "\\n", "\\r\\n"];
+  const whole = [value, ...endings.map((e) => lf.replace(/\n/g, e))].flatMap(variants);
+  const lines = lf
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.length >= MIN_MASK_LENGTH)
+    .map((l) => Buffer.from(l, "utf8").toString("latin1"));
+  return { whole, lines };
 }
 
 export function buildPatterns(secrets: MaskSecret[]): { patterns: Patterns; tooShort: string[] } {
   const tooShort: string[] = [];
   const all = new Map<string, Pattern>();
+  const lines: Array<[string, string]> = [];
   for (const s of secrets) {
     if (s.value === "") continue;
     if (s.value.length < MIN_MASK_LENGTH) {
       tooShort.push(s.name);
       continue;
     }
-    for (const text of variants(s.value)) {
+    const f = forms(s.value);
+    for (const text of f.whole) {
       if (!all.has(text)) all.set(text, { text, replacement: `[REDACTED:${s.name}]` });
     }
+    for (const text of f.lines) lines.push([text, s.name]);
+  }
+  // A whole value keeps its own label when it equals a line of another value.
+  for (const [text, name] of lines) {
+    if (!all.has(text)) all.set(text, { text, replacement: `[REDACTED:${name}]` });
   }
   const byFirst = new Map<string, Pattern[]>();
   let maxLength = 0;
@@ -76,6 +119,8 @@ export class StreamMasker {
   /** Recently emitted raw text, to catch a value that continues after an idle flush. */
   private history = "";
   private held = "";
+  /** Length of the partial match being held, including any part already shown. */
+  private partial = 0;
 
   constructor(private readonly p: Patterns) {}
 
@@ -87,7 +132,15 @@ export class StreamMasker {
     return this.process(chunk, false);
   }
 
-  /** Emits everything held back (idle or end of stream). */
+  /**
+   * Called when the stream is idle: shows a short held partial, so a prompt
+   * is not stuck, but keeps a longer one, which is most likely a secret.
+   */
+  idleFlush(): string {
+    return this.partial > IDLE_SHOW_MAX ? "" : this.flush();
+  }
+
+  /** Emits everything held back (end of stream). */
   flush(): string {
     return this.process("", true);
   }
@@ -120,10 +173,13 @@ export class StreamMasker {
       i = end;
     }
     let holdFrom = work.length;
+    this.partial = 0;
     if (!final) {
-      for (let k = Math.max(cursor, work.length - this.p.maxLength + 1); k < work.length; k++) {
+      // A partial match may start in history, after an idle flush showed its start.
+      for (let k = Math.max(0, work.length - this.p.maxLength + 1); k < work.length; k++) {
         if (this.isPartial(work.slice(k))) {
-          holdFrom = k;
+          holdFrom = Math.max(k, cursor);
+          this.partial = work.length - k;
           break;
         }
       }
@@ -146,7 +202,7 @@ export function maskTransform(patterns: Patterns): Transform {
     transform(chunk: Buffer, _enc, cb) {
       clearTimeout(timer);
       push(t, masker.write(chunk.toString("latin1")));
-      if (masker.pending) timer = setTimeout(() => push(t, masker.flush()), IDLE_FLUSH_MS);
+      if (masker.pending) timer = setTimeout(() => push(t, masker.idleFlush()), IDLE_FLUSH_MS);
       cb();
     },
     flush(cb) {

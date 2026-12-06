@@ -56,7 +56,8 @@ These are known and not considered vulnerabilities:
 - **Exfiltration by a child of `run`.** A program started with `run` gets the
   plaintext values as environment variables and can send them anywhere.
 - **Masking is best effort.** forge-env masks the raw value and its Base64,
-  Base64URL, hex and URL-encoded forms. Partial values, other encodings and
+  Base64URL, hex and URL-encoded forms, and each line of a multi-line value.
+  Partial values, other encodings and
   transformations are not detected. Values shorter than 6 characters are not
   masked; `run` names them. `--no-mask` turns masking off with a warning and is
   outside the promise above.

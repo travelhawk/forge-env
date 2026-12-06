@@ -56,6 +56,54 @@ describe("output masking (FR-11)", () => {
     expect(m.write("defgh done")).toBe("[REDACTED:TOKEN] done");
   });
 
+  it("keeps holding a long prefix through idle time, so a slowly streamed value stays masked", () => {
+    const value = "sk-test-VALUE-0123456789";
+    const m = new StreamMasker(buildPatterns([{ name: "API_KEY", value }]).patterns);
+    let out = m.write("reply: ");
+    for (let i = 0; i < value.length; i += 4) {
+      out += m.write(value.slice(i, i + 4));
+      // The idle timer may fire between any two tokens.
+      out += m.idleFlush();
+    }
+    out += m.write("\n") + m.flush();
+    expect(out).toBe("reply: [REDACTED:API_KEY]\n");
+  });
+
+  it("an idle flush shows a short partial, but a value continuing from it is held again", () => {
+    const m = new StreamMasker(buildPatterns([{ name: "TOKEN", value: "abcdefghij" }]).patterns);
+    expect(m.write("Name? ab")).toBe("Name? ");
+    expect(m.idleFlush()).toBe("ab");
+    expect(m.write("cd")).toBe("");
+    expect(m.idleFlush()).toBe("");
+    expect(m.write("efghij!")).toBe("[REDACTED:TOKEN]!");
+  });
+
+  it("masks multi-line values with LF or CRLF line endings, escaped, and line by line", () => {
+    const pem = "-----BEGIN TEST KEY-----\nAAAAsecretline1AAAA\nBBBBsecretline2BBBB\n-----END TEST KEY-----";
+    const crlf = pem.replace(/\n/g, "\r\n");
+    const secrets = [{ name: "PEM_KEY", value: pem }];
+    for (const form of [pem, crlf, pem.replace(/\n/g, "\\n"), Buffer.from(crlf).toString("base64")]) {
+      expect(maskAll([`k=${form}\n`], secrets)).toBe("k=[REDACTED:PEM_KEY]\n");
+    }
+    expect(maskAll(["line: BBBBsecretline2BBBB\n"], secrets)).toBe("line: [REDACTED:PEM_KEY]\n");
+    // A value stored with CRLF is also found with LF.
+    expect(maskAll([`k=${pem}\n`], [{ name: "PEM_KEY", value: crlf }])).toBe("k=[REDACTED:PEM_KEY]\n");
+  });
+
+  it("masks form-encoded and RFC 3986 URL encodings", () => {
+    const value = "s3cr3t/p@ss!word (x)*~";
+    const strict = (v: string) => encodeURIComponent(v).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+    const forms = [
+      new URLSearchParams({ p: value }).toString().slice(2),
+      strict(value).replace(/%2F/g, "/"),
+      strict(value).replace(/%20/g, "+"),
+      strict(value).replace(/%[0-9A-F]{2}/g, (s) => s.toLowerCase()),
+    ];
+    for (const form of forms) {
+      expect(maskAll([`a ${form} b\n`], [{ name: "DB_PASS", value }])).toBe("a [REDACTED:DB_PASS] b\n");
+    }
+  });
+
   it("prefers the longest value and skips values below the minimum length", () => {
     const short = "x".repeat(MIN_MASK_LENGTH - 1);
     const { patterns, tooShort } = buildPatterns([
