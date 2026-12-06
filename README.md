@@ -112,7 +112,7 @@ For each name, the first match wins:
 3. global + env
 4. global (default value)
 
-The default environment for `run`, `check`, `ls` and `sync gh` is
+The default environment for `run`, `check`, `ls` and `sync` is
 `development`.
 
 ## Mapping
@@ -148,7 +148,7 @@ forge-env run [-p project] [--env env] -- <command> [args...]
 
 ```sh
 forge-env sync gh [--repo owner/repo] [--env env] [--dry-run]
-forge-env sync vercel --env production [--dry-run]
+forge-env sync vercel [--env env] [--dry-run]
 ```
 
 Sends every value in effect for the project (global values included) using

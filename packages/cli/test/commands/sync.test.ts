@@ -125,14 +125,16 @@ describe("sync gh (FR-12)", () => {
 });
 
 describe("sync vercel (FR-12)", () => {
-  it("requires an explicit Vercel environment", async () => {
-    const none = await cli(["sync", "vercel"]);
-    expect(none.code).toBe(1);
-    expect(none.stderr).toMatch(/--env/);
-    const bad = await cli(["sync", "vercel", "--env", "staging"]);
-    expect(bad.code).toBe(1);
-    expect(bad.stderr).toMatch(/development, preview or production/);
-    expect(tools.calls()).toEqual([]);
+  it("defaults to env development and passes other environment names through", async () => {
+    const dev = await cli(["sync", "vercel"]);
+    expect(dev.code).toBe(0);
+    expect(dev.stdout).toMatch(/Vercel environment development/);
+    expect(tools.calls()[1]?.args).toEqual(["env", "add", "DATABASE_URL", "development", "--force"]);
+    expect(sent(tools.calls()[1], VALUES.global)).toBe(true);
+    const staging = await cli(["sync", "vercel", "--env", "staging", "--dry-run"]);
+    expect(staging.code).toBe(0);
+    expect(staging.stdout).toMatch(/Vercel environment staging/);
+    expect((await cli(["sync", "vercel", "--env", "--bad"])).code).toBe(1);
   });
 
   it("adds each key to the matching Vercel environment with the value on stdin", async () => {

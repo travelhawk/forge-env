@@ -27,7 +27,6 @@ interface Destination {
   args(name: string): string[];
 }
 
-const VERCEL_ENVS = ["development", "preview", "production"];
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 async function sendOne(tool: string, args: string[], value: string, patterns: Patterns): Promise<number> {
@@ -118,16 +117,11 @@ export function register(program: Command): void {
   cmd
     .command("vercel")
     .description("add Vercel environment variables with vercel, one per key")
-    .option("--env <env>", `environment, used for forge-env and Vercel: ${VERCEL_ENVS.join(", ")} (required)`)
+    .option("--env <env>", `environment, used for forge-env and Vercel (default: ${DEFAULT_ENV})`)
     .option("-p, --project <name>", "project (default: project of .forge-env.json)")
     .option("--dry-run", "only show target and key names")
     .action(async (opts: SyncOptions) => {
-      if (opts.env === undefined || !VERCEL_ENVS.includes(opts.env)) {
-        throw new CliError(
-          `sync vercel needs --env development, preview or production${opts.env === undefined ? "" : `, not "${opts.env}"`}.`,
-        );
-      }
-      const env = opts.env;
+      const env = opts.env === undefined ? DEFAULT_ENV : assertEnvName(opts.env);
       await sync(
         {
           tool: "vercel",
