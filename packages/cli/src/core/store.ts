@@ -55,8 +55,11 @@ export function emptyStore(): Store {
 /** Upgrade steps: MIGRATIONS[n] turns a version-n store into version n+1. */
 const MIGRATIONS: Record<number, (store: Record<string, unknown>) => Record<string, unknown>> = {};
 
+/** The store file exists but cannot be parsed. restore can recover from it. */
+export class StoreDamagedError extends CliError {}
+
 function corrupt(file: string, detail: string): CliError {
-  return new CliError(
+  return new StoreDamagedError(
     `Store file is damaged (${detail}): ${file}. Nothing was changed. Run "forge-env doctor", or restore from a backup with "forge-env restore <file>".`,
   );
 }
@@ -191,7 +194,7 @@ function processAlive(pid: number): boolean {
   }
 }
 
-function lockIsStale(file: string): string | null {
+export function lockIsStale(file: string): string | null {
   let content: string;
   let mtime: number;
   try {
@@ -201,8 +204,10 @@ function lockIsStale(file: string): string | null {
     return null;
   }
   const pid = Number(content.split(" ")[0]);
-  const dead = Number.isInteger(pid) && pid > 0 && !processAlive(pid);
-  return dead || Date.now() - mtime > LOCK_STALE_MS ? content : null;
+  // A live owner keeps its lock however long it takes (e.g. a keychain unlock).
+  // Age only frees a lock whose owner cannot be identified.
+  if (Number.isInteger(pid) && pid > 0) return processAlive(pid) ? null : content;
+  return Date.now() - mtime > LOCK_STALE_MS ? content : null;
 }
 
 /** Windows refuses to open a lock file another process is deleting (EPERM) for a moment. */

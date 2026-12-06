@@ -3,7 +3,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CliError } from "../src/core/errors.js";
 import { lockFile, storeFile } from "../src/core/paths.js";
-import { FORMAT_VERSION, readStore, updateStore } from "../src/core/store.js";
+import { FORMAT_VERSION, lockIsStale, readStore, updateStore } from "../src/core/store.js";
 import type { Entry } from "../src/core/store.js";
 import { hasBuiltCli, spawnCli } from "./helpers.js";
 import { useTempHome } from "./home.js";
@@ -114,6 +114,17 @@ describe("store", () => {
       s.entries.push(fakeEntry("A"));
     });
     expect(readStore().entries).toHaveLength(1);
+  });
+
+  it("never takes over the lock of a live process, however old", () => {
+    fs.mkdirSync(t.home, { recursive: true });
+    fs.writeFileSync(lockFile(), `${process.pid} cafe`);
+    const old = new Date(Date.now() - 10 * 60 * 1000);
+    fs.utimesSync(lockFile(), old, old);
+    expect(lockIsStale(lockFile())).toBeNull();
+    fs.writeFileSync(lockFile(), "garbage");
+    fs.utimesSync(lockFile(), old, old);
+    expect(lockIsStale(lockFile())).toBe("garbage");
   });
 
   it("writes atomically: no temp files remain, owner-only permissions", async () => {

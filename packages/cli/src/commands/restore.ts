@@ -10,7 +10,8 @@ import { assertTty, readHidden, readLine } from "../core/input.js";
 import { out, warn } from "../core/output.js";
 import { forgeHome } from "../core/paths.js";
 import { describeLocation } from "../core/scope.js";
-import { findEntry, newEntryId, readStore, serializeStore, updateStore, writeFileAtomic } from "../core/store.js";
+import { StoreDamagedError, findEntry, newEntryId, readStore, serializeStore, updateStore, writeFileAtomic } from "../core/store.js";
+import { storeFile } from "../core/paths.js";
 import type { Vault } from "../core/vault.js";
 import { openVault } from "../core/vault.js";
 
@@ -51,7 +52,20 @@ export function register(program: Command): void {
       const backup = await openBackup(text, await readHidden("Backup passphrase: "));
 
       // Decide everything before taking the store lock: questions can take a while.
-      const snapshot = readStore();
+      let snapshot;
+      try {
+        snapshot = readStore();
+      } catch (e) {
+        if (!(e instanceof StoreDamagedError)) throw e;
+        // The damaged file is kept as it is, next to the new store.
+        const damaged = path.join(forgeHome(), `store.damaged-${Date.now()}.json`);
+        warn("The current store file is damaged and cannot be read.");
+        const answer = await readLine(`Move it to ${damaged} and restore into a new store? [y/N] `);
+        if (!/^y(es)?$/i.test(answer.trim())) throw new CliError("Cancelled. Nothing was changed.");
+        fs.renameSync(storeFile(), damaged);
+        out(`Moved the damaged store to ${damaged}.`);
+        snapshot = readStore();
+      }
       let current: Vault | null = null;
       let aside: string | null = null;
       if (snapshot.entries.length > 0) {

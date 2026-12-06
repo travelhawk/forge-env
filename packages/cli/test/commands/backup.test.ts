@@ -241,6 +241,24 @@ describe("backup and restore (FR-13)", () => {
     expect(readStore().entries.map((e) => e.name)).not.toContain("TEAM_ONLY");
   });
 
+  it("recovers from a damaged store file, after confirmation, keeping the damaged file", async () => {
+    expect((await backup()).code).toBe(0);
+    fs.writeFileSync(path.join(homeA, "store.json"), "{ not json");
+    expect((await cli(["ls", "--all"])).code).toBe(1);
+
+    io.lines.push("n");
+    expect((await restore()).code).toBe(1);
+    expect(fs.readFileSync(path.join(homeA, "store.json"), "utf8")).toBe("{ not json");
+
+    io.lines.push("y");
+    const r = await restore();
+    expect(r.code).toBe(0);
+    expect(r.stdout).toMatch(/3 added/);
+    const kept = fs.readdirSync(homeA).filter((f) => f.startsWith("store.damaged-"));
+    expect(kept).toHaveLength(1);
+    expect(await runHash("API_KEY")).toBe(sha(VALUES.api));
+  });
+
   it("recovers a store whose key is lost, after confirmation, keeping the old file", async () => {
     expect((await backup()).code).toBe(0);
     const id = readStore().key?.id as string;

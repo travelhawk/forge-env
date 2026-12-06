@@ -14,7 +14,12 @@ function fakeTty() {
     resume: () => {},
     pause: () => {},
   });
-  return { stream: s as unknown as NodeJS.ReadStream, raw, emit: (d: string) => s.emit("data", Buffer.from(d)) };
+  return {
+    stream: s as unknown as NodeJS.ReadStream,
+    raw,
+    emit: (d: string) => s.emit("data", Buffer.from(d)),
+    emitBytes: (b: Buffer) => s.emit("data", b),
+  };
 }
 
 describe("readStdin", () => {
@@ -48,6 +53,17 @@ describe("readHidden", () => {
     expect(await p).toBe("hunter2");
     expect(echoed).toBe("Value: \n");
     expect(tty.raw).toEqual([true, false]);
+  });
+
+  it("keeps a multi-byte character that arrives split across chunks", async () => {
+    vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const tty = fakeTty();
+    const p = readHidden("Value: ", tty.stream);
+    const bytes = Buffer.from("grüner\r", "utf8");
+    const cut = bytes.indexOf(0xc3) + 1;
+    tty.emitBytes(bytes.subarray(0, cut));
+    tty.emitBytes(bytes.subarray(cut));
+    expect(await p).toBe("grüner");
   });
 
   it("cancels on Ctrl+C", async () => {
