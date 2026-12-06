@@ -5,6 +5,7 @@ import { CliError } from "../src/core/errors.js";
 import { lockFile, storeFile } from "../src/core/paths.js";
 import { FORMAT_VERSION, readStore, updateStore } from "../src/core/store.js";
 import type { Entry } from "../src/core/store.js";
+import { hasBuiltCli, spawnCli } from "./helpers.js";
 import { useTempHome } from "./home.js";
 import type { TempHome } from "./home.js";
 
@@ -73,6 +74,23 @@ describe("store", () => {
     );
     expect(fs.existsSync(lockFile())).toBe(false);
   });
+
+  it.runIf(hasBuiltCli)("serializes concurrent writer processes so no write fails or is lost", async () => {
+    // On Windows a lock file being deleted makes the next open fail with EPERM for a moment.
+    const names: string[] = [];
+    const failed: string[] = [];
+    for (let round = 0; round < 3; round++) {
+      const batch = Array.from({ length: 25 }, (_, i) => `K${round}_${i}`);
+      names.push(...batch);
+      const results = await Promise.all(
+        batch.map((name) => spawnCli(["add", name, "--stdin", "--global"], { cwd: t.root, input: `value-${name}-xyz` })),
+      );
+      failed.push(...results.filter((r) => r.code !== 0).map((r) => r.stderr));
+    }
+    expect(failed).toEqual([]);
+    expect(readStore().entries.map((e) => e.name).sort()).toEqual(names.sort());
+    expect(fs.existsSync(lockFile())).toBe(false);
+  }, 120000);
 
   it("leaves the file untouched when the update fails", async () => {
     await updateStore((s) => {

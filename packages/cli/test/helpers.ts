@@ -1,6 +1,8 @@
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, vi } from "vitest";
 import { main } from "../src/cli.js";
 import { storeFile } from "../src/core/paths.js";
@@ -70,4 +72,22 @@ export async function decryptEntry(name: string, scope: string, env: string | nu
 export function writeProject(dir: string, data: unknown): void {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, ".forge-env.json"), JSON.stringify(data));
+}
+
+export const BUILT_CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "dist", "index.js");
+/** Tests that need separate processes run the built CLI; CI builds before testing. */
+export const hasBuiltCli = fs.existsSync(BUILT_CLI) || !!process.env.CI;
+
+/** Runs the built CLI in its own process, with the current (stubbed) env. */
+export function spawnCli(args: string[], opts: { cwd?: string; input?: string } = {}): Promise<CliResult> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [BUILT_CLI, ...args], { cwd: opts.cwd, env: process.env });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (d: Buffer) => (stdout += d.toString()));
+    child.stderr.on("data", (d: Buffer) => (stderr += d.toString()));
+    child.on("error", reject);
+    child.on("close", (code) => resolve({ code: code ?? 1, stdout, stderr }));
+    child.stdin.end(opts.input ?? "");
+  });
 }

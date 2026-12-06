@@ -205,6 +205,12 @@ function lockIsStale(file: string): string | null {
   return dead || Date.now() - mtime > LOCK_STALE_MS ? content : null;
 }
 
+/** Windows refuses to open a lock file another process is deleting (EPERM) for a moment. */
+function lockBusy(code: string | undefined): boolean {
+  if (code === "EEXIST") return true;
+  return process.platform === "win32" && (code === "EPERM" || code === "EACCES" || code === "EBUSY");
+}
+
 async function acquireLock(): Promise<() => void> {
   ensureHome();
   const file = lockFile();
@@ -223,7 +229,7 @@ async function acquireLock(): Promise<() => void> {
         }
       };
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      if (!lockBusy((e as NodeJS.ErrnoException).code)) throw e;
     }
     const stale = lockIsStale(file);
     if (stale !== null) {
