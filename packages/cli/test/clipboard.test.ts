@@ -40,6 +40,37 @@ describe("clipboard: Windows", () => {
   });
 });
 
+describe("clipboard: Windows history (FR-04)", () => {
+  const b64 = Buffer.from("sk-hist-1234").toString("base64");
+  const read = (status: string) => {
+    const warnings: string[] = [];
+    const { run, calls } = fakeRunner({ "powershell.exe": ok([b64, `HIST:${status}`, ""].join("\r\n")) });
+    const value = readAndClearClipboard({ platform: "win32", env: {}, run, warn: (l) => warnings.push(l) });
+    return { value, warnings, script: calls[0] ?? "" };
+  };
+
+  it("deletes only the matching history entry, in the same PowerShell call", () => {
+    const r = read("deleted");
+    expect(r.value).toBe("sk-hist-1234");
+    expect(r.warnings).toEqual([]);
+    expect(r.script).toMatch(/IsHistoryEnabled\(\).*GetHistoryItemsAsync\(\).*-ceq \$v.*DeleteItemFromHistory/);
+    expect(r.script).not.toMatch(/ClearHistory/);
+  });
+
+  it("stays quiet when history is off or holds no copy of the value", () => {
+    expect(read("off").warnings).toEqual([]);
+    expect(read("notfound").warnings).toEqual([]);
+  });
+
+  it("warns, but still returns the value, when the entry cannot be removed", () => {
+    const r = read("fail");
+    expect(r.value).toBe("sk-hist-1234");
+    expect(r.warnings).toHaveLength(1);
+    expect(r.warnings[0]).toMatch(/clipboard history.*Win\+V/);
+    expect(r.warnings[0]).not.toContain("sk-hist-1234");
+  });
+});
+
 describe("clipboard: macOS", () => {
   it("reads with pbpaste, then clears with pbcopy; leaves an empty clipboard alone", () => {
     const full = fakeRunner({ pbpaste: ok("v"), pbcopy: ok() });
@@ -90,5 +121,28 @@ describe.runIf(process.env.FORGE_ENV_TEST_CLIPBOARD === "1" && process.platform 
     expect(set.status).toBe(0);
     expect(readAndClearClipboard()).toBe("forge-env-clip-test");
     expect(readAndClearClipboard()).toBe("");
+  });
+
+  it("removes the value from the clipboard history without a warning", () => {
+    const value = `forge-env-hist-${Date.now()}`;
+    expect(spawnSync("powershell.exe", ["-NoProfile", "-Command", `Set-Clipboard -Value '${value}'`]).status).toBe(0);
+    const warnings: string[] = [];
+    expect(readAndClearClipboard({ warn: (l) => warnings.push(l) })).toBe(value);
+    expect(warnings).toEqual([]);
+    const count = spawnSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-STA",
+        "-Command",
+        "Add-Type -AssemblyName System.Runtime.WindowsRuntime; " +
+          "$cb = [Windows.ApplicationModel.DataTransfer.Clipboard, Windows.ApplicationModel.DataTransfer, ContentType = WindowsRuntime]; " +
+          "$m = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.IsGenericMethod -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1; " +
+          "$r = $m.MakeGenericMethod([Windows.ApplicationModel.DataTransfer.ClipboardHistoryItemsResult]).Invoke($null, @($cb::GetHistoryItemsAsync())).GetAwaiter().GetResult(); " +
+          `@($r.Items | Where-Object { $_.Content.Contains('Text') -and $m.MakeGenericMethod([string]).Invoke($null, @($_.Content.GetTextAsync())).GetAwaiter().GetResult() -ceq '${value}' }).Count`,
+      ],
+      { encoding: "utf8" },
+    );
+    expect(count.stdout.trim()).toBe("0");
   });
 });

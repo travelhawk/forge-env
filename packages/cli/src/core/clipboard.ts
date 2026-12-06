@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { CliError } from "./errors.js";
+import { warn } from "./output.js";
 
 export interface RunResult {
   status: number | null;
@@ -14,6 +15,7 @@ export interface ClipboardDeps {
   platform: NodeJS.Platform;
   env: NodeJS.ProcessEnv;
   run: Runner;
+  warn: (line: string) => void;
 }
 
 const defaultRun: Runner = (cmd, args, opts) => {
@@ -36,14 +38,35 @@ export class ClipboardUnavailableError extends CliError {
 }
 
 // Reads and clears in one call; the value travels base64-encoded so no
-// console code page can alter it.
+// console code page can alter it. Then removes every copy of exactly this
+// value from the Windows clipboard history (never the whole history) and
+// reports HIST:deleted|notfound|off|fail on a second line.
+const HISTORY_STEPS = [
+  "Add-Type -AssemblyName System.Runtime.WindowsRuntime",
+  "$cb = [Windows.ApplicationModel.DataTransfer.Clipboard, Windows.ApplicationModel.DataTransfer, ContentType = WindowsRuntime]",
+  "if (-not $cb::IsHistoryEnabled()) { $h = 'off'; return }",
+  "$asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.IsGenericMethod -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1",
+  "$r = $asTask.MakeGenericMethod([Windows.ApplicationModel.DataTransfer.ClipboardHistoryItemsResult]).Invoke($null, @($cb::GetHistoryItemsAsync())).GetAwaiter().GetResult()",
+  "if ($r.Status -ne 'Success') { return }",
+  "$n = 0",
+  "foreach ($i in @($r.Items)) { if ($i.Content.Contains('Text')) { $t = $asTask.MakeGenericMethod([string]).Invoke($null, @($i.Content.GetTextAsync())).GetAwaiter().GetResult(); if ($t -ceq $v) { if (-not $cb::DeleteItemFromHistory($i)) { return }; $n++ } } }",
+  "$h = if ($n -gt 0) { 'deleted' } else { 'notfound' }",
+];
+
+// Reads and clears in one call; the value travels base64-encoded so no
+// console code page can alter it. Then removes every copy of exactly this
+// value from the Windows clipboard history (never the whole history) and
+// reports HIST:deleted|notfound|off|fail on a second line.
 const WINDOWS_SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
   "$v = Get-Clipboard -Raw",
   "if ([string]::IsNullOrEmpty($v)) { exit 0 }",
   "Add-Type -AssemblyName System.Windows.Forms",
   "[System.Windows.Forms.Clipboard]::Clear()",
-  "[Console]::Out.Write([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($v)))",
+  "[Console]::Out.WriteLine([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($v)))",
+  "$h = 'fail'",
+  `try { . { ${HISTORY_STEPS.join("; ")} } } catch { $h = 'fail' }`,
+  "[Console]::Out.WriteLine('HIST:' + $h)",
 ].join("; ");
 
 function readWindows(deps: ClipboardDeps): string {
@@ -54,7 +77,14 @@ function readWindows(deps: ClipboardDeps): string {
   );
   if (r.error) throw new ClipboardUnavailableError("Cannot start PowerShell to read the clipboard.");
   if (r.status !== 0) throw new CliError("Reading or clearing the clipboard failed. Nothing was stored.");
-  return Buffer.from(r.stdout.trim(), "base64").toString("utf8");
+  const [b64 = "", history] = r.stdout.trim().split(/\r?\n/);
+  if (b64 === "") return "";
+  if (history !== "HIST:deleted" && history !== "HIST:notfound" && history !== "HIST:off") {
+    deps.warn(
+      "Warning: the value could not be removed from the Windows clipboard history. Remove it there manually (Win+V).",
+    );
+  }
+  return Buffer.from(b64, "base64").toString("utf8");
 }
 
 function readMac(deps: ClipboardDeps): string {
@@ -113,7 +143,7 @@ function clearOrFail(r: RunResult): void {
  * clipboard to read.
  */
 export function readAndClearClipboard(deps: Partial<ClipboardDeps> = {}): string {
-  const d: ClipboardDeps = { platform: process.platform, env: process.env, run: defaultRun, ...deps };
+  const d: ClipboardDeps = { platform: process.platform, env: process.env, run: defaultRun, warn, ...deps };
   if (d.platform === "win32") return readWindows(d);
   if (d.platform === "darwin") return readMac(d);
   return readLinux(d);
