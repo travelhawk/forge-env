@@ -40,8 +40,8 @@ function; shared logic is in `src/core/`.
 - One topic per PR, with tests.
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org)
   (`feat(cli): ...`, `fix: ...`, `docs: ...`).
-- CI runs typecheck, build and tests on Windows and Linux with Node 20
-  and 22. It must be green.
+- CI runs typecheck, build and tests on Windows and Linux with Node 20,
+  22 and 24. It must be green.
 
 ## Releasing (maintainers)
 
