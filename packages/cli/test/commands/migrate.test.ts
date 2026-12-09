@@ -11,7 +11,7 @@ import type { CliResult, TempHome } from "../helpers.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const HASH_ENV = path.join(HERE, "..", "fixtures", "hash-env.cjs");
-const ENVAULT_JS = path.join(HERE, "..", "..", "..", "..", "envault.js");
+const ENVAULT_JS = path.join(HERE, "..", "fixtures", "envault-legacy.cjs");
 const NODE = process.execPath;
 const onWindows = process.platform === "win32";
 

@@ -158,7 +158,7 @@ describe("project file with a UTF-8 BOM", () => {
 });
 
 describe("status", () => {
-  it("shows project, env, link and key mode", async () => {
+  it("shows project, env and key mode", async () => {
     writeProject(repo, { project: "shop" });
     const empty = JSON.parse((await cli(["status", "--json"])).stdout);
     expect(empty).toMatchObject({ project: "shop", env: "development", link: null, keyMode: null });
@@ -171,7 +171,7 @@ describe("status", () => {
 
     const text = await cli(["status"], t.root);
     expect(text.stdout).toMatch(/Project:\s+none \(global values only\)/);
-    expect(text.stdout).toMatch(/Link:\s+none/);
+    expect(text.stdout).not.toMatch(/Link:/);
     expect(text.stdout).toMatch(/Key mode:\s+file/);
   });
 });

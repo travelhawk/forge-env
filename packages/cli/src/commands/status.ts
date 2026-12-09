@@ -9,7 +9,7 @@ import { readStore } from "../core/store.js";
 export function register(program: Command): void {
   program
     .command("status")
-    .description("show project, environment, server link and key mode")
+    .description("show project, environment, key mode and store path")
     .option("-p, --project <name>", "project name (default: from the project file)")
     .option("--env <env>", `environment (default: ${DEFAULT_ENV})`)
     .option("--json", "machine-readable output")
@@ -27,7 +27,6 @@ export function register(program: Command): void {
         ctx.project === null ? "none (global values only)" : ctx.file ? `${ctx.project} (${ctx.file.path})` : ctx.project;
       out(`Project:   ${project}`);
       out(`Env:       ${env}`);
-      out("Link:      none");
       out(`Key mode:  ${keyMode ?? "none yet (created on first add)"}`);
       out(`Store:     ${status.store}`);
     });

@@ -46,7 +46,7 @@ function; shared logic is in `src/core/`.
 ## Releasing (maintainers)
 
 1. Move the `Unreleased` entries in `CHANGELOG.md` to a new version with date.
-2. `npm version <major|minor|patch> -w packages/cli`
-3. Commit, tag `vX.Y.Z`, push, wait for green CI.
-4. `npm publish -w packages/cli`
-5. Create a GitHub release from the changelog entry.
+2. `npm version <major|minor|patch> -w packages/cli`, then `npm install --package-lock-only`.
+3. Commit, push, wait for green CI on master.
+4. Tag `vX.Y.Z` and push the tag. The release workflow tests, publishes to npm
+   with provenance (trusted publishing, no token) and creates the GitHub release.

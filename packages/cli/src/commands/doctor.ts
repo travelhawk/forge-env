@@ -120,7 +120,7 @@ export function register(program: Command): void {
       const s = d.store;
       if (s.error) line("FAIL", "store", s.error);
       else if (!s.exists) line("ok", "store", `${s.path} (not created yet)`);
-      else line("ok", "store", `${s.path} (format ${s.formatVersion}, ${s.entries} entries)`);
+      else line("ok", "store", `${s.path} (format ${s.formatVersion}, ${s.entries} ${s.entries === 1 ? "entry" : "entries"})`);
 
       const k = d.key;
       const auto = k.keychainModule ? "OS keychain, else key file" : "key file (keychain module not available)";
