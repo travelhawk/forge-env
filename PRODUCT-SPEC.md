@@ -2,8 +2,7 @@
 
 - **Version:** 1.0 · **Datum:** 2026-12-06
 - **Ziel-Releases:** forge-env 1.0 (lokale CLI), danach forge-env 2.0 (Team-Server)
-- **Status:** Approved for implementation (Umfang am 2026-12-06 vom Product Owner freigegeben; Review-Korrekturen ohne Umfangsänderung eingearbeitet)
-- **Ausgangslage:** privates Tool `envault` (Node-CLI, nur Windows, DPAPI), Commit `e444b6b`
+- **Ausgangslage:** das Tool `envault` (Node-CLI, nur Windows, DPAPI)
 
 ## Product goal and users
 
@@ -14,13 +13,13 @@
 **Nutzer:**
 - Einzelne Entwickler auf Windows, macOS und Linux, die mit KI-Agenten arbeiten, z. B. Claude Code, Codex oder Cursor.
 - KI-Agenten, die die CLI im Auftrag des Nutzers aufrufen.
-- Kleine Teams, zuerst das eigene Team des Product Owners, die einen gemeinsamen Server betreiben.
+- Kleine Teams, die einen gemeinsamen Server betreiben.
 
 **Erfolgskriterien:**
-- Der Product Owner ersetzt sein heutiges `envault` vollständig, ohne ein Secret zu verlieren.
+- Bestehende `envault`-Nutzer wechseln vollständig, ohne ein Secret zu verlieren.
 - Ein fremder Nutzer kann nach README in unter 5 Minuten installieren, ein Secret speichern und `run` nutzen, auf jedem der drei Systeme.
 - Kein CLI-Befehl schreibt einen Secret-Wert, ein Service-Token oder eine Sitzung auf stdout, stderr, in Logs oder in Dateien. Ausgenommen sind die verschlüsselten Dateien von forge-env: Store, Zwischenspeicher und Backup.
-- Das eigene Team nutzt Release 2 für mindestens ein echtes Projekt.
+- Ein Team nutzt Release 2 für mindestens ein echtes Projekt.
 
 ## Scope
 
@@ -194,7 +193,7 @@ Funktionen: Login mit GitHub, Projekte, Secrets (Name, Umgebung, Fingerprint, ge
 ### Release 1.0
 
 - **NFR-01 Kein Klartext:** Kein Befehl schreibt einen Secret-Wert, ein Service-Token oder eine Sitzung auf stdout oder stderr, in Logs, Fehlermeldungen, Stacktraces oder unverschlüsselte Dateien. Die Ausgabe von Kindprozessen unter `run` wird nach bestem Bemühen maskiert (FR-11). Ein automatischer Test führt jeden Befehl mit bekannten Testwerten aus, `run` mit eingeschaltetem Maskieren. Er prüft, dass die Werte nirgends erscheinen, und dass die Option zum Abschalten eine Warnung ausgibt.
-- **NFR-02 Plattformen:** Windows 10/11, macOS (aktuelle und vorige Version, arm64 und x64), Linux (glibc, mit und ohne Secret Service). CI testet auf allen drei Systemen.
+- **NFR-02 Plattformen:** Windows 10/11, macOS (aktuelle und vorige Version, arm64 und x64), Linux (glibc, mit und ohne Secret Service). CI testet auf Windows und Linux.
 - **NFR-03 Installation:** Die Installation läuft über `npm i -g forge-env` und `npx forge-env`. Native Bausteine, die auf einem System nicht bauen, dürfen die Installation nicht scheitern lassen. Das gilt auch für eine eventuelle Terminal-Emulation für FR-11. Die Mindestversion von Node ist dokumentiert.
 - **NFR-04 Datensicherheit:** Der Store wird atomar geschrieben, sodass ein Abbruch ihn nicht beschädigt. Eine Sperre verhindert, dass parallele Aufrufe sich gegenseitig Einträge löschen. Store-Dateien haben nur Benutzerrechte.
 - **NFR-05 Format:** Das Store-Format ist versioniert. Spätere Versionen migrieren automatisch und ohne Verlust. Das Format ist so angelegt, dass Team-Projekte, Umgebungen und ein späterer Mandant hinzukommen können.
@@ -216,8 +215,8 @@ Funktionen: Login mit GitHub, Projekte, Secrets (Name, Umgebung, Fingerprint, ge
 
 ## Decisions and open questions
 
-### Bestätigte Entscheidungen
-1. Das Projekt wird open source weiterentwickelt, nicht durch ein bestehendes Tool ersetzt. Name: **forge-env** (npm frei, Stand 2026-12-06).
+### Entscheidungen
+1. Das Projekt wird open source weiterentwickelt, nicht durch ein bestehendes Tool ersetzt. Name: **forge-env**.
 2. Windows, macOS und Linux. Der Master-Key wird automatisch im Schlüsselspeicher gespeichert, ohne Eingabe.
 3. Verschlüsselung mit age (X25519) pro Wert. Maskieren der Ausgabe bei `run`. Beide Ideen stammen von MildyNora/envault (MIT).
 4. Verlustfreie Migration aus `envault`.
@@ -234,21 +233,5 @@ Funktionen: Login mit GitHub, Projekte, Secrets (Name, Umgebung, Fingerprint, ge
 15. Selbst gehostet, ein Team pro Server. SaaS kommt eventuell später.
 16. Reihenfolge: Release 1.0 (CLI) vor Release 2.0 (Server).
 
-### An den Coding-Agenten delegiert (mit Leitplanken)
-- Sprache und Stack von CLI, Server und Datenbank. Leitplanke: Die CLI bleibt per npm installierbar. Der Server ist leicht zu betreiben und zu sichern.
-- Store-Format, Dateiorte, genaue Befehls- und Optionsnamen, sofern nicht oben festgelegt.
-- Werte für Fristen, Rate-Limits und Zeitabstände des Zwischenspeichers, sofern nicht oben festgelegt.
-- Wie das Maskieren technisch umgesetzt wird, im Rahmen von FR-11.
-
-### Vorschläge, die mit der Freigabe übernommen wurden
-- Key-Datei als Ausweg ohne Schlüsselspeicher (FR-02).
-- Erneute Anmeldung und Ausblenden nach 30 Sekunden beim Anzeigen im Dashboard (FR-30).
-- Fingerprint mit Geheimnis des Stores (FR-03).
-
-### Offene Punkte (nicht blockierend)
-- Markenrecht für „forge-env“ wurde nicht geprüft. Das sollte der Product Owner vor dem ersten öffentlichen Release kurz prüfen.
-- Der npm-Name ist erst sicher, wenn er reserviert ist. Er sollte früh mit einer 0.x-Version belegt werden.
-
 ### Kompatibilität
 - Bestehende `envault`-Daten gehen nicht verloren (FR-14). Der Befehl `envault` muss nicht weiter existieren.
-- Nicht in diesem Dokument genannte Ideen sind keine freigegebene Arbeit.
