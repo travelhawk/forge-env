@@ -34,5 +34,5 @@ First public release of forge-env, the successor of the private `envault` tool.
   rules.
 - `--json` for `ls`, `check`, `status` and `doctor`.
 
-[Unreleased]: https://github.com/travelhawk/envault/compare/v1.0.0...HEAD
-[1.0.0]: https://github.com/travelhawk/envault/releases/tag/v1.0.0
+[Unreleased]: https://github.com/travelhawk/forge-env/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/travelhawk/forge-env/releases/tag/v1.0.0

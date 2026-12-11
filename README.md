@@ -279,7 +279,7 @@ What forge-env does **not** protect against:
   On Windows, forge-env removes the value from the clipboard history and warns
   if that fails.
 
-Details and how to report a vulnerability: [SECURITY.md](https://github.com/travelhawk/envault/blob/master/SECURITY.md).
+Details and how to report a vulnerability: [SECURITY.md](https://github.com/travelhawk/forge-env/blob/master/SECURITY.md).
 
 ## Roadmap
 
@@ -298,4 +298,4 @@ a server, the CLI works exactly as in 1.x.
 
 ## License
 
-[MIT](https://github.com/travelhawk/envault/blob/master/LICENSE)
+[MIT](https://github.com/travelhawk/forge-env/blob/master/LICENSE)
