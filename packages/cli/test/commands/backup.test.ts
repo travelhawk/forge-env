@@ -125,7 +125,7 @@ describe("backup and restore (FR-13)", () => {
       rows.map(({ name, scope, env, fp, createdAt }) => ({ name, scope, env, fp, createdAt }));
     expect(view(lsB.entries)).toEqual(view(lsA.entries));
     expect(readStore().key?.id).not.toBe(keyA);
-  });
+  }, 60_000); // two scrypt passphrase runs plus four child processes; slow on Windows runners
 
   it("NFR-01: refuses a backup with a NUL byte in a value, naming only the key", async () => {
     const store = readStore();
