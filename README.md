@@ -23,6 +23,9 @@ npm i -g forge-env
 npx forge-env --help
 ```
 
+Optional tools: on Linux, `add` reads the clipboard with wl-clipboard, xclip or
+xsel. `sync` needs `gh` (logged in) or `vercel` (project linked).
+
 The keychain module (`@napi-rs/keyring`) is an optional dependency. If it cannot
 be installed or no keychain is available (servers, containers, WSL, Linux
 without Secret Service), forge-env uses a key file readable only by you and says
@@ -173,7 +176,7 @@ The backup holds your personal store, its metadata and the fingerprint secret,
 encrypted with age (passphrase/scrypt). Fingerprints stay the same after a
 restore. On conflicts `restore` asks: skip, overwrite, or the same for all.
 `--skip-existing` and `--overwrite` decide without asking. Both commands need
-an interactive terminal.
+an interactive terminal. `backup --force` replaces an existing file.
 
 ## Agent setup
 
@@ -276,7 +279,7 @@ What forge-env does **not** protect against:
   On Windows, forge-env removes the value from the clipboard history and warns
   if that fails.
 
-Details and how to report a vulnerability: [SECURITY.md](SECURITY.md).
+Details and how to report a vulnerability: [SECURITY.md](https://github.com/travelhawk/forge-env/blob/master/SECURITY.md).
 
 ## Roadmap
 
@@ -295,4 +298,4 @@ a server, the CLI works exactly as in 1.x.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/travelhawk/forge-env/blob/master/LICENSE)

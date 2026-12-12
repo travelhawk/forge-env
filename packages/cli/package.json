@@ -16,13 +16,13 @@
     "claude-code",
     "masking"
   ],
-  "homepage": "https://github.com/travelhawk/envault#readme",
+  "homepage": "https://github.com/travelhawk/forge-env#readme",
   "bugs": {
-    "url": "https://github.com/travelhawk/envault/issues"
+    "url": "https://github.com/travelhawk/forge-env/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/travelhawk/envault.git",
+    "url": "git+https://github.com/travelhawk/forge-env.git",
     "directory": "packages/cli"
   },
   "license": "MIT",

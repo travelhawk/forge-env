@@ -40,13 +40,13 @@ function; shared logic is in `src/core/`.
 - One topic per PR, with tests.
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org)
   (`feat(cli): ...`, `fix: ...`, `docs: ...`).
-- CI runs typecheck, build and tests on Windows, macOS and Linux with Node 20
-  and 22. It must be green.
+- CI runs typecheck, build and tests on Windows, macOS and Linux with Node 20,
+  22 and 24. It must be green.
 
 ## Releasing (maintainers)
 
 1. Move the `Unreleased` entries in `CHANGELOG.md` to a new version with date.
-2. `npm version <major|minor|patch> -w packages/cli`
-3. Commit, tag `vX.Y.Z`, push, wait for green CI.
-4. `npm publish -w packages/cli`
-5. Create a GitHub release from the changelog entry.
+2. `npm version <major|minor|patch> -w packages/cli`, then `npm install --package-lock-only`.
+3. Commit, push, wait for green CI on master.
+4. Tag `vX.Y.Z` and push the tag. The release workflow tests, publishes to npm
+   with provenance (trusted publishing, no token) and creates the GitHub release.
