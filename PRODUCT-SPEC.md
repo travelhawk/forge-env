@@ -193,7 +193,7 @@ Features: login with GitHub, projects, secrets (name, environment, fingerprint, 
 ### Release 1.0
 
 - **NFR-01 No plaintext:** No command writes a secret value, a service token or a session to stdout or stderr, logs, error messages, stack traces or unencrypted files. Output of child processes under `run` is masked on a best-effort basis (FR-11). An automated test runs every command with known test values, `run` with masking on. It checks that the values appear nowhere, and that the option to turn masking off prints a warning.
-- **NFR-02 Platforms:** Windows 10/11, macOS (current and previous version, arm64 and x64), Linux (glibc, with and without Secret Service). CI tests on Windows and Linux.
+- **NFR-02 Platforms:** Windows 10/11, macOS (current and previous version, arm64 and x64), Linux (glibc, with and without Secret Service). CI tests on all three systems.
 - **NFR-03 Installation:** Installation works via `npm i -g forge-env` and `npx forge-env`. Native components that do not build on a system must not make the installation fail. This also applies to any terminal emulation for FR-11. The minimum Node version is documented.
 - **NFR-04 Data safety:** The store is written atomically, so an abort does not damage it. A lock prevents parallel calls from deleting each other's entries. Store files have user-only permissions.
 - **NFR-05 Format:** The store format is versioned. Later versions migrate automatically and without loss. The format is designed so that team projects, environments and a later tenant can be added.
