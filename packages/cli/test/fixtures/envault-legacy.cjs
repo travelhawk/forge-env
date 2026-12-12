@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Test fixture: unchanged copy of the legacy envault CLI (German original), used by migrate.test.ts.
 // envault — lokaler Secrets-Backlog für KI-gestützte Entwicklung (Windows).
 // Designprinzip: Es existiert KEIN Befehl, der einen Klartext-Wert ausgibt.
 // Werte gehen rein über Clipboard/stdin und raus nur als Env-Injection in
